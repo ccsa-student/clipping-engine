@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 372" font-family="system-ui, sans-serif" font-size="14" text-anchor="middle">
+  <defs>
+    <g id="person" fill="#e2e8f0"><circle cy="-10" r="9"/><path d="M-17 21c0-14 7-19 17-19s17 5 17 19z"/></g>
+    <g id="game"><rect width="128" height="72" fill="#334155"/><path d="M0 72V54l26-20 22 16 30-26 50 34v14z" fill="#475569"/><path d="M58 52h12v12H58z" fill="#e2e8f0"/></g>
+    <g id="slides"><rect width="128" height="72" fill="#334155"/><path d="M12 14h52M12 28h78M12 38h66M12 48h72M12 58h40" stroke="#cbd5e1" stroke-width="4"/></g>
+    <g id="phone"><rect width="90" height="160" fill="none" stroke="#6e7781" stroke-width="2"/></g>
+    <rect id="words" x="-26" y="-5" width="52" height="10" rx="2" fill="#fff"/>
+  </defs>
+
+  <g transform="translate(0 16)">
+    <g transform="translate(16)"><rect width="128" height="72" fill="#64748b"/><use href="#person" x="78" y="46"/><path d="M58 1h40v70H58z" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <g transform="translate(176)"><rect width="128" height="72" fill="#64748b"/><use href="#person" x="28" y="48"/><use href="#person" x="100" y="48"/><path d="M1 14h54v48H1zM73 14h54v48H73z" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <g transform="translate(336)"><use href="#game"/><g transform="translate(0 44)"><rect width="42" height="28" fill="#64748b"/><use href="#person" transform="translate(21 18) scale(.55)"/><path d="M1 1h40v26H1z" fill="none" stroke="#fff" stroke-width="2"/></g><path d="M46 1h55v70H46z" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <g transform="translate(496)"><use href="#slides"/><g transform="translate(94 44)"><rect width="34" height="28" fill="#64748b"/><use href="#person" transform="translate(17 18) scale(.55)"/><path d="M1 1h32v26H1z" fill="none" stroke="#fff" stroke-width="2"/></g><path d="M1 1h92v64H1z" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <g transform="translate(656)"><use href="#game"/><g transform="translate(22 50)"><circle r="17" fill="#64748b" stroke="#fff" stroke-width="2"/><use href="#person" transform="translate(0 2) scale(.55)"/></g><path d="M44 1h40v70H44z" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <g transform="translate(816)"><use href="#slides"/><path d="M1 1h126v70H1z" fill="none" stroke="#fff" stroke-width="2"/></g>
+  </g>
+
+  <g transform="translate(0 116)">
+    <g transform="translate(35)"><rect width="90" height="160" fill="#64748b"/><use href="#person" transform="translate(45 82) scale(1.7)"/><use href="#words" x="45" y="126"/><use href="#phone"/></g>
+    <g transform="translate(195)"><rect width="90" height="160" fill="#64748b"/><use href="#person" transform="translate(45 50) scale(1.4)"/><use href="#person" transform="translate(45 130) scale(1.4)"/><path d="M0 80h90" stroke="#334155" stroke-width="2"/><use href="#words" x="45" y="80"/><use href="#phone"/></g>
+    <g transform="translate(355)"><rect width="90" height="54" fill="#64748b"/><use href="#person" transform="translate(45 33)"/><svg y="54" width="90" height="106" viewBox="38 0 61 72" preserveAspectRatio="none"><use href="#game"/></svg><use href="#words" x="45" y="54"/><use href="#phone"/></g>
+    <g transform="translate(515)"><svg width="90" height="80" viewBox="0 0 94 72" preserveAspectRatio="none"><use href="#slides"/></svg><rect y="80" width="90" height="80" fill="#64748b"/><use href="#person" transform="translate(45 130) scale(1.4)"/><use href="#words" x="45" y="90"/><use href="#phone"/></g>
+    <g transform="translate(675)"><svg width="90" height="160" viewBox="44 0 40 72" preserveAspectRatio="none"><use href="#game"/></svg><circle cx="45" cy="46" r="23" fill="#64748b"/><use href="#person" transform="translate(45 49) scale(.8)"/><use href="#words" x="45" y="99"/><use href="#phone"/></g>
+    <g transform="translate(835)"><rect width="90" height="160" fill="#0f172a"/><svg y="54" width="90" height="52" viewBox="0 0 128 72" preserveAspectRatio="none"><use href="#slides"/></svg><use href="#words" x="45" y="118"/><use href="#phone"/></g>
+  </g>
+
+  <g fill="#6e7781">
+    <g font-family="ui-monospace, monospace" font-weight="600"><text x="80" y="304">full</text><text x="240" y="304">stack</text><text x="400" y="304">cam_top</text><text x="560" y="304">cam_under</text><text x="720" y="304">cam_float</text><text x="880" y="304">fit</text></g>
+    <text x="80" y="326">one speaker</text><text x="240" y="326">two or three people</text><text x="400" y="326">webcam over a game</text><text x="560" y="326">webcam over slides</text><text x="720" y="326">round webcam</text><text x="880" y="326">small text, no face</text>
+  </g>
+</svg>

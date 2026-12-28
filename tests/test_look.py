@@ -1,0 +1,84 @@
+import cv2
+import numpy as np
+import pytest
+
+from clipper import look
+
+PLATFORMS = list(look.platforms().values())
+LONG = "Honestly the strangest thing that happened on that entire trip"
+
+
+@pytest.mark.parametrize("p", PLATFORMS, ids=lambda p: p["file"])
+@pytest.mark.parametrize("kind", ["caption", "title"])
+def test_text_stays_inside_the_safe_area(p, kind):
+    sprite, box = look.place(p, kind, LONG, y=1240)
+    left, top, right, bottom = box
+    safe = p["safe"]
+    assert left >= safe["left"] and right <= look.W - safe["right"]
+    assert top >= safe["top"] and bottom <= look.H - safe["bottom"]
+    assert sprite.shape[:2] == (bottom - top, right - left)
+
+
+@pytest.mark.parametrize("p", PLATFORMS, ids=lambda p: p["file"])
+def test_text_goes_lower_only_when_asked_and_never_under_an_ordinary_posts_caption(p):
+    _, (_, _, _, usual) = look.place(p, "caption", LONG, y=1190)
+    _, (_, _, _, low) = look.place(p, "caption", LONG, y=1350)
+    assert usual <= look.H - p["safe"]["bottom"] < low <= look.H - p["safe"]["bottom_without_ads"]
+
+
+@pytest.mark.parametrize("p", PLATFORMS, ids=lambda p: p["file"])
+def test_text_is_centred_on_the_frame(p):
+    _, (left, _, right, _) = look.place(p, "caption", "Short one", y=1000)
+    assert abs((left + right) / 2 - look.W / 2) <= 1
+
+
+def test_wrapped_lines_are_balanced():
+    p = look.platforms()["shorts"]
+    lines = look.wrap(p, "caption", "I cannot believe that actually worked")
+    widths = list(map(look.measure(p, "caption"), lines))
+    assert " ".join(lines) == "I cannot believe that actually worked"
+    assert min(widths) > 0.5 * max(widths)
+
+
+@pytest.mark.parametrize("p", PLATFORMS, ids=lambda p: p["file"])
+def test_a_long_title_gets_smaller_instead_of_taller(p):
+    short, long = look.titled(p, "Watch this"), look.titled(p, "He asked one question and it got awkward")
+    assert short == p
+    assert len(look.wrap(long, "title", "He asked one question and it got awkward")) <= 3
+    assert 0.7 * p["title"]["size"] <= long["title"]["size"] <= p["title"]["size"]
+
+
+def test_blend_only_touches_the_text_box():
+    p = look.platforms()["tiktok"]
+    frame = np.full((look.H, look.W, 3), 90, np.uint8)
+    sprite, (l, t, r, b) = look.place(p, "caption", "Hello", y=1000)
+    look.blend(frame, sprite, (l, t))
+    assert frame[t:b, l:r].max() == 255 and frame[t:b, l:r].min() == 0
+    frame[t:b, l:r] = 90
+    assert (frame == 90).all()
+
+
+def test_colours_come_from_the_platform_palette():
+    for p in PLATFORMS:
+        for kind in ("caption", "title"):
+            assert p[kind]["color"] in p["palette"]
+
+
+@pytest.mark.parametrize("p", PLATFORMS, ids=lambda p: p["file"])
+@pytest.mark.parametrize("where", ["top left", "top right", "bottom left", "bottom right"])
+def test_a_mark_sits_small_in_its_corner_of_the_safe_area(p, where):
+    sprite, (left, top, right, bottom) = look.place(p, "mark", "@someone", where)
+    safe = p["safe"]
+    assert (left == safe["left"]) == ("left" in where) and (right == look.W - safe["right"]) == ("right" in where)
+    assert (top == safe["top"]) == ("top" in where) and (bottom == look.H - safe["bottom"]) == ("bottom" in where)
+    assert bottom - top < 110
+
+
+def test_a_logo_file_keeps_its_shape_and_its_see_through_parts(tmp_path):
+    logo = np.zeros((300, 900, 4), np.uint8)
+    logo[:, 450:] = (0, 0, 255, 255)
+    logo[:, :450, 2] = 255
+    cv2.imwrite(str(tmp_path / "logo.png"), logo)
+    sprite, (left, top, right, bottom) = look.place(look.platforms()["tiktok"], "mark", str(tmp_path / "logo.png"), "top right")
+    assert (right - left) / (bottom - top) == pytest.approx(3, abs=0.1) and right - left <= 260
+    assert sprite[20, 10].max() == 0 and sprite[20, -10, 2] == pytest.approx(1, abs=0.02)

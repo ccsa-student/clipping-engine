@@ -1,0 +1,103 @@
+# Passes - what each comparison with the plan found
+
+Every pass went the same way: run real footage through, hold the result against [plan.md](plan.md), note what is off, fix it, render again. A number in brackets is a line of the plan.
+
+The footage was public video: interviews, a video call, two code streams, a talk on slides, a stage show, a clip that was tall already, and seven games, six of them with a webcam.
+
+## Where V1 stands
+
+Met as written, except:
+
+| Line | State |
+|---|---|
+| 3 | **Changed in pass 1.** The speaker goes under the screen only if that leaves a panel of 800 px or more. A shorter one looks better on top |
+| 6 | **Not met for games.** The crop stays in the middle, clear of the webcam. Five ways of finding the action were tried on 19 stretches of play and none was right often enough. The storyboard shows where to slide it by hand |
+| 12 | **Met, with one allowance.** When the only place clear of a face is low, captions go down to 450 px from the bottom. That is fine for an ordinary post and too low for a paid ad, and `check.md` says when it happens |
+| 21 | **Renamed in pass 7.** The file is `make-clips.cmd`. Windows has a `clip` command of its own, and that ran instead |
+
+One target was added by the owner during pass 3: about 90% of words landing close to where they are spoken is enough. Measured against a second transcription of the finished videos, half the captions start within 0.05 s and 90% within 0.35 s.
+
+## Still rough
+
+- Side-scrolling games: the hero often runs left of the crop.
+- Webcams that are tiny in the recording look soft. The worst here was enlarged six times.
+- A banner or label that spans a game is cut by a tall crop, and a caption may sit on a game's own text.
+- White Shorts text on a pale wall is hard to read. That is how the app's own default looks.
+- A dissolve in the original can end up at the start of a moment.
+- The program hears loudness and wording. It does not get a joke. [02_pick](../stages/02_pick/CONTEXT.md) is where somebody who does should look.
+
+## What each pass changed
+
+### Pass 1 - the rough version
+
+| Off | Now | Line |
+|---|---|---|
+| the webcam box was cut too tight, with a black gap beside it | the box is found on its real edges | 2 |
+| a round webcam was cut off and blurry | it floats over the game as a circle | 2 |
+| the same game was framed two ways | the whole clip decides, not the moment | 2 |
+| the camera was lost when the face looked away | it is remembered for the clip | 2 |
+| small print could not be read | it is enlarged until it can be, and banners no longer steer the crop | 3 |
+| the crop moved every 1.75 s with a speaker who sways | it holds still | 4 |
+| an interview was taken for a webcam | it is a stack of two | 5 |
+| Shorts captions ran to three lines | two at most | 11 |
+| speech without punctuation ran together | the transcriber is asked for punctuation | 11 |
+| captions covered a chin | they may go lower when they have to | 12 |
+
+### Pass 2 - screens and small faces
+
+| Off | Now | Line |
+|---|---|---|
+| a code stream's camera panel showed the terminal's edge and banner | cut to the camera only | 2 |
+| portraits inside a game were taken for webcams | a webcam has to be in the same place at several points of the clip | 2 |
+| with two cameras over a game, the game was lost | the larger camera and the game | 2 |
+| dark, quiet games were treated as slides | movement decides | 3 |
+| captions broke in odd places | they break at commas and pauses | 11 |
+| a title sat on a face that fills the frame | it moves to the clearest place | 12 |
+
+### Pass 3 - speech
+
+| Off | Now | Line |
+|---|---|---|
+| captions came early after a pause and hid dead air | words are trimmed to where they are heard | 8 |
+| a pause split a sentence in two | it does so only if the next word starts like a new one | 11 |
+| lines on a whiteboard were taken for a camera | all four edges have to be there | 2 |
+
+### Pass 4 - the campaign run and the review page
+
+| Off | Now | Line |
+|---|---|---|
+| code was cut through its words | the crop moves to a gap between them | 3 |
+| a caption sat on the code | it sits on the line between the panels | 12 |
+| corner marks took two lines, a title four | one and two | 10 |
+| reels came out shorter than asked | length is counted after pauses are cut | 8 |
+| the drawn app buttons overlapped | spaced as in the apps | 19 |
+
+### Pass 5 - four more games
+
+| Off | Now | Line |
+|---|---|---|
+| one person was stacked twice | one person, one panel | 5 |
+| webcams with soft edges, or in front of a smooth wall, were missed | soft edges count, and so does a face that stays in its corner | 2 |
+| a game character was taken for the streamer | the box seen most often in the clip wins | 2 |
+| a strip of the webcam's border stayed in the game | the border is left out too | 2 |
+
+### Pass 6 - watching them play
+
+| Off | Now | Line |
+|---|---|---|
+| the webcam circle floated over clips the streamer played | such a clip is framed by itself, cut on the exact frame | 2 |
+| the crop chased a lively speaker, 13 moves in 38 s | 5, and only for real changes of place | 4 |
+| the webcam changed place between moments of one clip | one place per clip | 2 |
+| a passport photo in a game failed the face check | small faces beside a large one do not count | 12 |
+| the storyboard did not show where a crop came from | the original is under each frame, crops outlined | 13 |
+
+### Pass 7 - using it as somebody else would
+
+| Off | Now | Line |
+|---|---|---|
+| `clip.cmd` started Windows' own `clip` | renamed | 21 |
+| "Welcome to the stream" was picked as a highlight | greetings and plugs are marked down | 9 |
+| moving a pick's start or end left the old captions | captions follow | 13 |
+| a moment added by hand needed seven fields | clip, start and end are enough | 13 |
+| the stages only ran with one particular Python | any Python finds the right one | 21 |
+| ffmpeg printed errors that meant nothing | silent | 21 |
