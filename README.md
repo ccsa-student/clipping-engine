@@ -16,6 +16,12 @@ If a file name has `&` or `%` in it, drop its folder instead.
 
 On a Mac or Linux: `python3 setup/install.py` once, then `python3 _tools/clip.py my-clips --open`. This has not been tried out yet.
 
+## Studio
+
+`studio.cmd` opens the engine in your browser, with the rest of a creator's week around it. Drop recordings on **Clip it**, change the moments it chose, and open any result in the editor.
+
+Only **Clip it** does real work behind the screen. The other six areas (What to make, Making it, Finishing edits, Use it everywhere, Paid work, Analytics) are front ends: you can use them and they remember what you do in that browser, but they run on sample data and nothing is sent anywhere. The editor works on real video, but cannot export one yet. [_meta/studio.md](_meta/studio.md) lists what it has and what it does not.
+
 ## What you get
 
 For every video, in `runs/`:

@@ -11,6 +11,7 @@ Clips go in. Vertical videos for TikTok, Instagram Reels and YouTube Shorts come
 | `_shared/` | what stays the same every run: each app's look, framing, picking, the brand |
 | `_templates/` | a blank campaign brief, and the review page |
 | `_tools/` | `clip.py` runs the stages, `links.py` checks the links and paths in these files |
+| `studio/` | the browser app: `studio.cmd` opens it, `_tools/studio.py` serves it, [studio.md](_meta/studio.md) says what is connected |
 | `setup/` | installing, and the questions that fill in the brand file |
 | `_meta/` | the plan this was built against, and what each pass changed |
 | `tests/` | tests for `_tools/` |
