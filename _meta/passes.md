@@ -23,7 +23,10 @@ One target was added by the owner during pass 3: about 90% of words landing clos
 - Webcams that are tiny in the recording look soft. The worst here was enlarged six times.
 - A banner or label that spans a game is cut by a tall crop, and a caption may sit on a game's own text.
 - White Shorts text on a pale wall is hard to read. That is how the app's own default looks.
-- A dissolve in the original can end up at the start of a moment.
+- A cut or a dissolve in the original can leave half a second of something else at the start of a moment.
+- One quick word on its own can flash by in a fifth of a second.
+- The longest clip tried was 13 minutes. Streams of two or three hours are untested.
+- Nobody has looked at the results inside the apps, imported a cut list into Premiere or Resolve, or run this on a Mac.
 - Somebody who turns right away from the camera is not seen as a face, so for a second or two they can sit at the edge of the crop.
 - Languages written without spaces, such as Japanese, Chinese and Thai, come out as one endless word, so they get no usable captions.
 - The program hears loudness and wording. It does not get a joke. [02_pick](../stages/02_pick/CONTEXT.md) is where somebody who does should look.
