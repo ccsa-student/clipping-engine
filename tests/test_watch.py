@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from clipper import watch
 
@@ -67,3 +68,16 @@ def test_a_word_said_at_a_normal_pace_keeps_its_soft_beginning():
 def test_a_word_past_the_end_of_the_sound_is_left_alone():
     word = watch.Word("bye", 5.0, 6.0, 0.9)
     assert watch.settled(word, [-20] * 40) == word
+
+
+@pytest.mark.parametrize("problem", [ValueError("no int8 on this card"), RuntimeError("cublas64_12.dll is not found")])
+def test_a_card_that_does_not_work_out_is_no_reason_to_stop(problem, monkeypatch, capsys):
+    def transcribe(audio, prompt, model, device, kind):
+        if device == "cuda":
+            raise problem
+        return [("hi", 0, 1, 1)], "en"
+    monkeypatch.setattr(watch, "has_card", lambda: True)
+    monkeypatch.setattr(watch, "openwhispr", lambda: None)
+    monkeypatch.setattr(watch, "faster_whisper", transcribe)
+    assert watch.listen(None, "") == ([("hi", 0, 1, 1)], "en")
+    assert str(problem) in capsys.readouterr().out

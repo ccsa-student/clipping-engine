@@ -1,4 +1,5 @@
 from . import look, media
+from .cut import heard
 from .frame import DISC
 from .look import H, W
 from .render import TARGET, layered
@@ -15,10 +16,12 @@ def clock(seconds):
 def technical(path, p, brief):
     clip = media.probe(path)
     loud, peak = media.loudness(media.sound(clip, 0, clip["duration"]))
+    picture, sound = media.lengths(path)
     least, most = brief["seconds"] or (1, p["limits"]["seconds"])
     most, name, size = min(most, p["limits"]["seconds"]), path.name, (clip["width"], clip["height"])
     return [(size == (W, H), f"{name} is {size[0]}x{size[1]}"),
-            (least <= clip["duration"] <= most, f"{name} is {clip['duration']:.1f} s, at least {least} and at most {most}"),
+            (abs(picture - sound) < 0.1, f"{name} has {picture:.1f} s of picture and {sound:.1f} s of sound"),
+            (least <= clip["duration"] <= most, f"{name} is {clip['duration']:.1f} s, at least {least:g} and at most {most:g}"),
             (loud < -60 or abs(loud - TARGET) <= 1, f"{name} plays at {loud} LUFS, {TARGET} wanted"),
             (peak <= -0.9, f"{name} peaks at {peak} dBTP, under -1 wanted")]
 
@@ -61,6 +64,11 @@ def soft(parts):
             wide = DISC[2] if i and part.get("layout") == "cam_float" else W
             worst[part["clip"]] = max(worst.get(part["clip"], 0), wide / crop[2])
     return [f"{name} is enlarged {by:.1f} times, so it looks soft. Use a larger original if there is one." for name, by in worst.items() if by > SOFT]
+
+
+def unsaid(name, picks, clips):
+    return [f"{name}: somebody talks in {p['clip']} at {clock(p['start'])}, and there are no captions." for p in picks
+            if heard(clips[p["clip"]], p["start"], p["end"]) and not p["says"].strip()]
 
 
 def sources(names, brief):

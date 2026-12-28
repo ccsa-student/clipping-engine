@@ -18,7 +18,7 @@ Factory (every run): `_shared/`. Product (this run): `runs/{run}/`.
 
 `python _tools/clip.py {clips, a folder, or runs/{run}} [--shape clips] [--until {stage}]`, run from the folder this file is in. Any Python will do, it finds its own packages.
 
-It carries on from what is on disk. Transcripts, `picks.yaml`, `frames.yaml` and `posts.yaml` are kept once they exist, so an edit is never overwritten. Storyboard, videos, covers, check list and review page are made from them, and made again when they change. To have a step done from scratch, delete its file and run the same command.
+It carries on from what is on disk. Transcripts, `picks.yaml`, `frames.yaml` and `posts.yaml` are kept once they exist, so an edit is never overwritten. Storyboard, videos, covers, check list and review page are made from them, and made again when they change. To have a step done from scratch, delete its file and run the same command. A clip that was exported again under the same name is listened to again by itself.
 
 ## In one go
 

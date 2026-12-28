@@ -6,7 +6,7 @@ if "%~1"=="" (
   exit /b
 )
 where py >nul 2>nul && (set "START=py -3") || set "START=python"
-if not exist "%USERPROFILE%\.clipping-engine\venv\Lib\site-packages\cv2" (
+if not exist "%USERPROFILE%\.clipping-engine\venv\ready" (
   echo First run. Installing what this needs, once.
   %START% "%~dp0setup\install.py" || (pause & exit /b 1)
 )

@@ -62,6 +62,7 @@ def test_changing_the_post_text_does_not_render_again(run):
     video, note = run / "04_render" / "reel" / "tiktok.mp4", run / "05_post" / "posts.yaml"
     before = video.stat().st_mtime_ns
     posts = yaml.safe_load(note.read_text("utf-8"))
+    assert posts[0]["text"] == ""
     posts[0]["text"] = "My own words"
     clip.write(note, posts)
     clip.rendered(run)
@@ -80,25 +81,173 @@ def test_changing_the_words_on_screen_renders_again(run):
     assert video.stat().st_mtime_ns > before
 
 
-def test_a_moment_added_by_hand_needs_only_its_clip_and_times(run):
+@pytest.fixture
+def picks(run):
     note = run / "02_pick" / "picks.yaml"
     before = note.read_text("utf-8")
-    clip.write(note, {"picks": [{"clip": "talk.mp4", "start": 3.6, "end": 4.9}]})
-    assert [(p["says"], p["title"], p["layout"]) for p in clip.picked(run)] == [("Now look at", "", "auto")]
+    yield lambda *lines: note.write_text("picks:\n" + "".join(f"- clip: talk.mp4\n  {line}\n" for line in lines), "utf-8")
     note.write_text(before, "utf-8")
 
 
-def test_words_in_the_same_corner_share_a_line():
-    marks = clip.marks(Path("runs/a"), {"mark": "@me", "mark_at": "top left"}, {"disclosure": "#ad", "watermark": "logo.png", "watermark_at": "top right"})
-    assert marks == [("mark", "#ad @me", "top left"), ("mark", str(Path("runs/a/logo.png")), "top right")]
-    assert clip.marks(Path("runs/a"), {"mark": "", "mark_at": "top left"}, {"disclosure": "", "watermark": "", "watermark_at": ""}) == []
+def test_a_moment_added_by_hand_needs_only_its_clip_and_times(run, picks):
+    picks("start: 0:03.6\n  end: 4.9")
+    assert [(p["start"], p["says"], p["title"], p["layout"]) for p in clip.picked(run)] == [(3.6, "Now look at", "", "auto")]
+
+
+def test_a_moment_that_ends_after_its_clip_ends_with_it(run, picks):
+    picks("start: 10\n  end: 20")
+    assert clip.picked(run)[0]["end"] == pytest.approx(12, abs=0.05)
+
+
+@pytest.mark.parametrize("line, told", [
+    ("start: 5\n  end: 3", "talk.mp4 from 5 to 3"),
+    ("start: 30\n  end: 40", "talk.mp4 from 30 to 40"),
+    ("start: soon\n  end: 3", "talk.mp4 from soon to 3"),
+    ("start: 1\n  end: 3\n  layout: cam_left", "cam_left"),
+])
+def test_a_moment_that_cannot_be_is_named(line, told, run, picks):
+    picks(line)
+    with pytest.raises(SystemExit, match=told):
+        clip.picked(run)
+
+
+def test_no_moments_left_is_said_plainly(run, picks):
+    (run / "02_pick" / "picks.yaml").write_text("picks: []", "utf-8")
+    with pytest.raises(SystemExit, match="no moments"):
+        clip.picked(run)
+
+
+@pytest.mark.parametrize("typed, kept", [
+    ("Stop buying cheap microphones. #podcast #fyp", "Stop buying cheap microphones. #podcast #fyp"),
+    ("Rust vs Go: who wins", "Rust vs Go: who wins"),
+    ("@caleb said {this}", "@caleb said {this}"),
+    ('"Nobody" told me', '"Nobody" told me'),
+    ("'it''s fine'", "it's fine"),
+    ("2027", "2027"),
+    ("", ""),
+])
+def test_text_is_read_the_way_it_was_typed(typed, kept, tmp_path):
+    note = tmp_path / "posts.yaml"
+    note.write_text(f"- video: reel\n  title: {typed}\n  hashtags: #podcast #fyp\n  text: {typed}\n", "utf-8")
+    entry, = clip.read(note, typed=True)
+    assert entry["title"] == entry["text"] == kept and entry["hashtags"] == ["#podcast", "#fyp"]
+
+
+def test_text_over_several_lines_survives_being_written_and_read(tmp_path):
+    clip.write(tmp_path / "posts.yaml", [{"text": "First: line\n\nsecond #one", "cover": {"at": None, "title": ""}}])
+    assert clip.read(tmp_path / "posts.yaml", typed=True) == [{"text": "First: line\n\nsecond #one", "cover": {"at": None, "title": ""}}]
+
+
+def test_a_file_that_cannot_be_read_is_named_with_the_line(tmp_path):
+    (tmp_path / "picks.yaml").write_text("picks:\n- clip: a.mp4\n   start: 1\n", "utf-8")
+    with pytest.raises(SystemExit, match="(?s)picks.yaml.*line 3"):
+        clip.read(tmp_path / "picks.yaml")
+
+
+def test_a_brief_may_be_filled_in_loosely(tmp_path):
+    (tmp_path / "brief.md").write_text("""---
+platforms: Instagram, youtube
+seconds: up to 30
+hashtags: [#wayin, WayinVideo]
+mentions: [@caleb]
+say: Link in bio
+disclosure: #ad
+avoid: damn
+payout: $5 to $350
+per_1000_views: $1.50
+campaign: Caleb: spring
+---
+""", "utf-8")
+    told = clip.brief(tmp_path)
+    assert told["platforms"] == ["reels", "shorts"] and told["seconds"] == [1, 30] and told["payout"] == [5, 350] and told["per_1000_views"] == 1.5
+    assert told["hashtags"] == ["#wayin", "WayinVideo"] and told["mentions"] == ["@caleb"] and told["say"] == ["Link in bio"] and told["avoid"] == ["damn"]
+    assert told["disclosure"] == "#ad" and told["campaign"] == "Caleb: spring"
+    (tmp_path / "brief.md").write_text("---\nplatforms: [snapchat]\n---\n", "utf-8")
+    with pytest.raises(SystemExit, match="snapchat"):
+        clip.brief(tmp_path)
+
+
+def test_text_stays_with_its_moment_when_moments_are_removed_or_moved(tmp_path):
+    first, second, third = ([{"clip": "a.mp4", "start": s + 0.5, "says_for": [s, s + 5]}] for s in (1, 20, 40))
+    note = tmp_path / "posts.yaml"
+    entries = clip.entries(note, [("clip-1", first), ("clip-2", second), ("clip-3", third)])
+    entries[0]["text"], entries[1]["text"] = "about the first", "about the second"
+    clip.write(note, entries)
+    now = clip.entries(note, [("clip-1", third), ("clip-2", second)])
+    assert [(e["video"], e["text"]) for e in now] == [("clip-1", ""), ("clip-2", "about the second"), ("not used", "about the first")]
+    clip.write(note, now)
+    assert clip.entries(note, [("clip-1", first)])[0]["text"] == "about the first"
+
+
+def test_a_reel_keeps_its_text_whatever_comes_first(tmp_path):
+    first, second = ({"clip": "a.mp4", "start": s, "says_for": [s, s + 5]} for s in (1, 20))
+    entries = clip.entries(tmp_path / "posts.yaml", [("reel", [first, second])])
+    entries[0]["text"] = "mine"
+    clip.write(tmp_path / "posts.yaml", entries)
+    assert clip.entries(tmp_path / "posts.yaml", [("reel", [second])])[0]["text"] == "mine"
+
+
+def test_files_without_a_picture_are_left_out_and_long_names_are_cut(run, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(clip, "RUNS", tmp_path / "runs")
+    talk = tmp_path / ("My very long video title that goes on " * 3 + ".mp4")
+    shutil.copy(clip.read(run / "run.yaml")["clips"][0], talk)
+    (tmp_path / "._talk.mov").write_bytes(b"no video")
+    made = clip.start([talk, tmp_path / "._talk.mov"], "reel")
+    assert clip.read(made / "run.yaml")["clips"] == [str(talk)] and len(made.name) < 55
+    assert "._talk.mov" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="No video"):
+        clip.start([tmp_path / "._talk.mov"], "reel")
+
+
+def test_a_clip_that_was_exported_again_is_listened_to_again(run, tmp_path, monkeypatch):
+    monkeypatch.setattr(clip, "RUNS", tmp_path / "runs")
+    talk, heard = tmp_path / "talk.mp4", []
+    shutil.copy(clip.read(run / "run.yaml")["clips"][0], talk)
+    monkeypatch.setattr(clip.watch, "watch", lambda file, names: heard.append(file) or media.probe(file) | {"words": [], "level": [-20], "motion": [], "language": "en"})
+    made = clip.start([talk], "reel")
+    clip.watched(made), clip.watched(made)
+    assert len(heard) == 1
+    media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=5", talk)
+    assert clip.watched(made)["talk.mp4"]["width"] == 640 and len(heard) == 2
+
+
+def test_a_moved_clip_is_found_at_its_new_place_and_not_needed_for_the_text(run, picks):
+    note, clips = run / "run.yaml", clip.read(run / "run.yaml")
+    old = Path(clips["clips"][0])
+    new = old.with_name("elsewhere") / old.name
+    clip.storyboard(run)
+    new.parent.mkdir()
+    old.rename(new)
+    clip.storyboard(run)
+    clip.rendered(run)
+    clip.posted(run)
+    clip.write(note, clips | {"clips": [str(new)]})
+    assert clip.watched(run)["talk.mp4"]["file"] == str(new)
+    new.rename(old)
+    clip.write(note, clips)
+
+
+def test_videos_of_moments_that_are_gone_are_removed(tmp_path):
+    for name in ("clip-1", "clip-2", "clip-3", "mine"):
+        (tmp_path / name).mkdir()
+    clip.only(tmp_path, ["clip-1", "clip-2"])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["clip-1", "clip-2", "mine"]
+
+
+def test_words_in_the_same_corner_share_a_line(tmp_path):
+    own, terms = {"mark": "@me", "mark_at": "top left"}, {"disclosure": "#ad", "watermark": "Logo.PNG", "watermark_at": "top right"}
+    with pytest.raises(SystemExit, match="Logo.PNG"):
+        clip.marks(tmp_path, own, terms)
+    (tmp_path / "Logo.PNG").touch()
+    assert clip.marks(tmp_path, own, terms) == [("mark", "#ad @me", "top left"), ("mark", str(tmp_path / "Logo.PNG"), "top right")]
+    assert clip.marks(tmp_path, {"mark": "", "mark_at": "top left"}, {"disclosure": "", "watermark": "", "watermark_at": ""}) == []
 
 
 @pytest.mark.parametrize("dropped", ["mine", "mine/a.mp4"])
-def test_a_filled_in_brief_lying_next_to_the_clips_is_used(dropped, tmp_path, monkeypatch):
+def test_a_filled_in_brief_lying_next_to_the_clips_is_used(dropped, run, tmp_path, monkeypatch):
     monkeypatch.setattr(clip, "RUNS", tmp_path / "runs")
     (tmp_path / "mine").mkdir()
-    (tmp_path / "mine" / "a.mp4").touch()
+    shutil.copy(clip.read(run / "run.yaml")["clips"][0], tmp_path / "mine" / "a.mp4")
     (tmp_path / "mine" / "logo.png").touch()
     (tmp_path / "mine" / "brief.md").write_text("---\nplatforms: [reels]\nwatermark: logo.png\n---\n", "utf-8")
     made = clip.start([tmp_path / dropped], "clips")

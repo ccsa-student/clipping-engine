@@ -19,6 +19,7 @@ FULL = WIDE / TALL
 DISC = 270, 288, 540
 SCREEN_SHAPES = [1080 / 1312, 1, 4 / 3, 16 / 9]
 PLACES = "cam_top", "cam_under"
+LAYOUTS = "auto", "full", "stack", *PLACES, "cam_float", "fit", "as_is"
 
 
 def height(crop):
@@ -65,12 +66,16 @@ def with_border(cam):
     return left, top, x + w + rim - left, y + h + rim - top
 
 
-def beside(area, cam, shape):
+def rooms(area, cam):
     x, y, w, h = area
     left, top, right, bottom = cam[0], cam[1], cam[0] + cam[2], cam[1] + cam[3]
-    rooms = [(right, y, x + w - right, h), (x, y, left - x, h), (x, bottom, w, y + h - bottom), (x, y, w, top - y)]
-    crops = [largest(r, shape, middle(area)) for r in rooms if r[2] > 0.2 * w and r[3] > 0.2 * h]
-    return max(crops, key=lambda c: c[3] / h - abs(middle(c)[0] - middle(area)[0]) / w)
+    sides = [(right, y, x + w - right, h), (x, y, left - x, h), (x, bottom, w, y + h - bottom), (x, y, w, top - y)]
+    return [r for r in sides if r[2] > 0.2 * w and r[3] > 0.2 * h]
+
+
+def beside(area, cam, shape):
+    crops = [largest(r, shape, middle(area)) for r in rooms(area, cam)]
+    return max(crops, key=lambda c: c[3] / area[3] - abs(middle(c)[0] - middle(area)[0]) / area[2])
 
 
 def over_under(area, cam, face):
@@ -234,7 +239,8 @@ def cutout(stills, seen):
 
 def detect(pictures):
     tall, wide = pictures.shape[1:3]
-    finder = cv2.FaceDetectorYN.create(str(SHARED / "models" / "face_detection_yunet_2026may.onnx"), "", (wide, tall), 0.7)
+    model = np.fromfile(SHARED / "models" / "face_detection_yunet_2026may.onnx", np.uint8)
+    finder = cv2.FaceDetectorYN.create("onnx", model, np.zeros(0, np.uint8), (wide, tall), 0.7)
     found = [finder.detect(np.ascontiguousarray(p))[1] for p in pictures]
     return [np.zeros((0, 4), np.float32) if f is None else f[:, :4] for f in found]
 
@@ -447,6 +453,7 @@ def cameras(stills, area, faces, found, known, lively):
     cams = []
     for face, (_, boxes) in zip(faces, found):
         cam = face[3] < 0.32 * area[3] and (facecam(stills, face, lively) or lively and cutout(stills, boxes))
+        cam = cam if cam and rooms(area, with_border(cam)) else None
         same = next((i for i, (c, _) in enumerate(cams) if cam and shared(c.covers, cam.covers) > 0.8), None)
         if same is not None:
             cams[same] = cams[same][0], around([cams[same][1], face])
@@ -513,9 +520,10 @@ def cuts(clip, start, end):
 
 @cache
 def furniture(file, duration, width):
-    spots = [media.ffmpeg("-ss", duration * (i + 0.5) / 8, "-i", file, "-frames:v", 1, "-vf", f"scale={width}:-2:flags=area", "-f", "image2pipe", "-c:v", "png", "-")
+    clip = {"file": file, "hdr": False, "untagged": False}
+    spots = [media.ffmpeg(*media.opened(clip, duration * (i + 0.5) / 8), "-frames:v", 1, "-vf", f"{media.steady(clip, 4)}scale={width}:-2:flags=area", "-f", "image2pipe", "-c:v", "png", "-")
              for i in range(8)]
-    pictures = np.stack([cv2.imdecode(np.frombuffer(s, np.uint8), cv2.IMREAD_COLOR) for s in spots if s])
+    pictures = np.stack([cv2.imdecode(np.frombuffer(s, np.uint8), cv2.IMREAD_COLOR) for s in spots])
     return Fixed(np.mean([edges(p) for p in pictures], 0) > 0.7, np.ptp(pictures, 0).max(2) < 16)
 
 

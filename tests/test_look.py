@@ -42,10 +42,17 @@ def test_wrapped_lines_are_balanced():
 
 @pytest.mark.parametrize("p", PLATFORMS, ids=lambda p: p["file"])
 def test_a_long_title_gets_smaller_instead_of_taller(p):
-    short, long = look.titled(p, "Watch this"), look.titled(p, "He asked one question and it got awkward")
+    short, long = look.sized(p, "title", "Watch this"), look.sized(p, "title", "He asked one question and it got awkward")
     assert short == p
     assert len(look.wrap(long, "title", "He asked one question and it got awkward")) <= 3
     assert 0.7 * p["title"]["size"] <= long["title"]["size"] <= p["title"]["size"]
+
+
+@pytest.mark.parametrize("p", PLATFORMS, ids=lambda p: p["file"])
+@pytest.mark.parametrize("kind", ["caption", "title"])
+def test_one_very_long_word_gets_smaller_instead_of_leaving_the_frame(p, kind):
+    _, (left, _, right, _) = look.place(p, kind, "auf der Geschwindigkeitsbegrenzungsschilderreihe", y=1000)
+    assert left >= p["safe"]["left"] and right <= look.W - p["safe"]["right"]
 
 
 def test_blend_only_touches_the_text_box():
@@ -82,3 +89,10 @@ def test_a_logo_file_keeps_its_shape_and_its_see_through_parts(tmp_path):
     sprite, (left, top, right, bottom) = look.place(look.platforms()["tiktok"], "mark", str(tmp_path / "logo.png"), "top right")
     assert (right - left) / (bottom - top) == pytest.approx(3, abs=0.1) and right - left <= 260
     assert sprite[20, 10].max() == 0 and sprite[20, -10, 2] == pytest.approx(1, abs=0.02)
+
+
+@pytest.mark.parametrize("name, shape", [("Logo.PNG", (100, 200)), ("logo.jpg", (100, 200, 3)), ("logo.webp", (100, 200, 4))])
+def test_a_logo_may_be_grey_or_a_photo_and_its_name_in_capitals(name, shape, tmp_path):
+    cv2.imwrite(str(tmp_path / name), np.full(shape, 200, np.uint8))
+    sprite, (left, top, right, bottom) = look.place(PLATFORMS[0], "mark", str(tmp_path / name), "top left")
+    assert (right - left) / (bottom - top) == pytest.approx(2, abs=0.05) and sprite.shape[2] == 4

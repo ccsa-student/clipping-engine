@@ -116,7 +116,10 @@ def dictated(answer):
 
 def listen(audio, prompt):
     if has_card():
-        return faster_whisper(audio, prompt, "large-v3-turbo", "cuda", "int8_float16")
+        try:
+            return faster_whisper(audio, prompt, "large-v3-turbo", "cuda", "int8")
+        except (RuntimeError, ValueError) as reason:
+            print(f"  the graphics card cannot be used here, so this takes longer ({reason})")
     if found := openwhispr():
         return dictate(*found, audio, prompt)
     return faster_whisper(audio, prompt, "small", "cpu", "int8")

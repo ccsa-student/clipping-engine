@@ -24,6 +24,7 @@ One target was added by the owner during pass 3: about 90% of words landing clos
 - A banner or label that spans a game is cut by a tall crop, and a caption may sit on a game's own text.
 - White Shorts text on a pale wall is hard to read. That is how the app's own default looks.
 - A dissolve in the original can end up at the start of a moment.
+- Languages written without spaces, such as Japanese, Chinese and Thai, come out as one endless word, so they get no usable captions.
 - The program hears loudness and wording. It does not get a joke. [02_pick](../stages/02_pick/CONTEXT.md) is where somebody who does should look.
 
 ## What each pass changed
@@ -101,3 +102,31 @@ One target was added by the owner during pass 3: about 90% of words landing clos
 | a moment added by hand needed seven fields | clip, start and end are enough | 13 |
 | the stages only ran with one particular Python | any Python finds the right one | 21 |
 | ffmpeg printed errors that meant nothing | silent | 21 |
+
+### Pass 8 - the example runs, from scratch
+
+| Off | Now | Line |
+|---|---|---|
+| in a short moment of a dark game the webcam was missed | six longer looks across the clip instead of four short ones, and a box found twice in the same place counts | 2 |
+| a black band between webcam and game, where the game window did not fill the recording | black space round the game is left out | 2 |
+| in a call, one person looking away turned two panels into one | both cameras stay, three at most | 5 |
+| a stamp-sized picture of a face could be taken for the webcam | anything narrower than a tenth of the picture cannot | 2 |
+
+### Pass 9 - somebody else tries to break it
+
+A reviewer who had not seen the code fed it what real people have: odd file names, one-second clips, broken recordings, numbers changed by hand.
+
+| Off | Now | Line |
+|---|---|---|
+| recordings that store a picture only when something changes ran out of step with their sound | the picture shown at a cut is the one that was on screen then | 8 |
+| a clip nobody talks in, or one unreadable file, stopped the whole job | the first is picked by its loudest part, the second is left out by name | 6 |
+| talk that fits no whole sentence lost its captions | it keeps them | 11 |
+| one very long word stopped the render | text gets smaller until it fits | 10 |
+| hashtags, colons and quotes typed into the files were lost or stopped it | text is taken as typed | 22 |
+| after deleting a moment, post text sat on the wrong video | text stays with its moment | 16 |
+| a render that was stopped left half pieces the next one used | only finished pieces count, and picture and sound have to be equally long | 23 |
+| impossible times, unknown layouts and missing logos ended in a crash | a sentence that names them | 22 |
+| a clip exported again, a new logo or a new text size was not noticed | it is | 22 |
+| a one-word setting such as `bleep: damn` was read letter by letter | read as meant | 18 |
+| the label check took `#adhd` for `#ad`, and words to avoid were not looked for on screen | whole words only, and on screen too | 17 |
+| a graphics card the speech model cannot use stopped the job | the processor takes over | 21 |

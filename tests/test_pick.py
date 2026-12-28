@@ -100,3 +100,20 @@ def test_moments_come_from_more_than_one_clip():
     text = "Why does nobody talk about this? It cost me 500 dollars and a friend. <1> " * 4
     a, b = (clip(talk(text), len(talk(text)) * 0.3 + 5, n) for n in ("a.mp4", "b.mp4"))
     assert {p["clip"] for p in pick.moments([a, b], 24, (4, 8))["picks"]} == {"a.mp4", "b.mp4"}
+
+
+def test_a_moment_without_speech_has_plain_numbers():
+    best = pick.moments([clip([], 60, loud=[(40, 42, -8)])], 8, (4, 8))["picks"][0]
+    assert type(best["start"]) is type(best["end"]) is float
+
+
+def test_a_talking_clip_shorter_than_a_moment_keeps_its_words():
+    words = talk("Why does nobody talk about this? It broke.")
+    best = pick.moments([clip(words, 3)], 600, (15, 50))["picks"][0]
+    assert best["says"] == "Why does nobody talk about this? It broke." and "nobody" not in best["why"]
+
+
+def test_speech_without_sentences_is_cut_between_words():
+    words = talk("word " * 300)
+    best = pick.moments([clip(words, 91, loud=[(40.1, 40.7, -8)])], 45, (4, 11))["picks"][0]
+    assert best["says"] and not any(w.start < t < w.end for w in words for t in (best["start"], best["end"]))

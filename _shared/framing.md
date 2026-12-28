@@ -18,6 +18,7 @@ The program looks at each shot and chooses. To overrule it, write a name from th
 ## What holds in every layout
 
 - A webcam that is lifted out is cropped away from where it was, so nobody appears twice.
+- Black space round a game window is left out.
 - One clip keeps its webcam in one place, in every moment taken from it.
 - A clip played inside a stream is framed by itself, without the webcam.
 - Eyes sit a little above the middle of their panel.

@@ -26,7 +26,7 @@ by_hand:
 | `sources` | words a clip's file name must contain. Blank allows any |
 | `hashtags`, `mentions`, `say` | must be in the post text. The first two are added for you |
 | `disclosure` | opens the post text and stays on screen. Blank it only if nobody pays you or gives you anything. `#ad` and `Advertisement` are plain; `#sp`, `#collab` and a thank-you are not |
-| `watermark` | a PNG next to this file, and `watermark_at` its corner |
+| `watermark` | a picture next to this file, and `watermark_at` its corner |
 | `avoid` | words that must not be written |
 | `per_1000_views`, `payout` | the rate, and `[least, most]` per post. The review page shows the views each needs |
 | `by_hand` | rules no script can check. They are listed on the review page |

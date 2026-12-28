@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from clipper import frame
+from clipper import frame, media
 
 HD = (0, 0, 1920, 1080)
 
@@ -621,3 +621,24 @@ def test_a_long_clip_is_looked_at_in_places_nobody_picked():
     looks = frame.scouts({"duration": 300})
     assert len(looks) == 6 and all(0 <= a < b <= 300 and b - a == 6 for a, b in looks) and looks[-1][0] > 200
     assert len(frame.scouts({"duration": 40})) == 3 and frame.scouts({"duration": 9}) == []
+
+
+def test_faces_are_found_from_a_folder_with_an_accent_in_its_name(tmp_path, monkeypatch):
+    (tmp_path / "José" / "models").mkdir(parents=True)
+    for model in (frame.SHARED / "models").glob("*.onnx"):
+        (tmp_path / "José" / "models" / model.name).write_bytes(model.read_bytes())
+    monkeypatch.setattr(frame, "SHARED", tmp_path / "José")
+    assert len(frame.detect(noise(2))) == 2
+
+
+def test_a_speaker_in_a_large_box_over_a_moving_background_is_not_a_webcam():
+    stills = noise()
+    stills[:, 60:480, 170:790] = camera(420, 620)
+    seen = frame.view(stills, sitting(430, 180, 90, 120))
+    assert seen["cams"] == [] and seen["layout"] == "full"
+
+
+def test_a_recording_of_one_unchanging_page_can_be_framed(tmp_path):
+    media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=30", "-f", "lavfi", "-i", "sine=440:d=30", "-vf", "select='eq(n,0)'", "-fps_mode", "vfr", tmp_path / "page.mp4")
+    page = media.probe(tmp_path / "page.mp4")
+    assert len(frame.frames(page, [{"start": 6, "end": 11, "layout": "auto"}])[0]) == 1

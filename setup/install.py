@@ -16,4 +16,5 @@ if not shutil.which("ffmpeg"):
 venv.create(HOME, with_pip=True)
 for name in ["requirements.txt"] + ["requirements-nvidia.txt"] * bool(shutil.which("nvidia-smi")):
     subprocess.run([PYTHON, "-m", "pip", "install", "-r", HERE / name], check=True)
+(HOME / "ready").touch()
 print("Ready. The first run also downloads the speech model.")

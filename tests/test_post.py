@@ -15,19 +15,25 @@ def test_subtitles_are_numbered_and_timed():
 
 def test_the_cut_list_names_each_source_and_where_it_lands():
     parts = [{"clip": "a.mp4", "from": 61.5, "frames": 45, "at": 0}, {"clip": "b.mp4", "from": 0, "frames": 30, "at": 45}]
-    lines = post.edl("reel", parts, 30).splitlines()
+    lines = post.edl("reel", parts, 30, {"a.mp4": {"fps": 30}, "b.mp4": {"fps": 25}}).splitlines()
     assert lines[:2] == ["TITLE: reel", "FCM: NON-DROP FRAME"]
     assert lines[3] == "001  AX       AA/V  C        00:01:01:15 00:01:03:00 00:00:00:00 00:00:01:15"
     assert lines[4] == "* FROM CLIP NAME: a.mp4"
     assert lines[5].startswith("002  AX") and lines[5].endswith("00:00:01:15 00:00:02:15")
 
 
+def test_the_cut_list_counts_frames_the_way_a_camera_does():
+    line = post.edl("reel", [{"clip": "a.mp4", "from": 3600, "frames": 30, "at": 0}], 30, {"a.mp4": {"fps": 29.971}}).splitlines()[3]
+    assert "00:59:56:12 00:59:57:12" in line
+
+
 def test_an_untouched_post_starts_from_the_opening_line():
-    picks = [{"says": "Oh, do I not have Redis installed? Yeah, okay.", "title": "", "clip": "a.mp4"}]
-    drafted = post.draft("reel", picks)
-    assert drafted["text"] == drafted["title"] == "Oh, do I not have Redis installed?"
-    assert post.draft("reel", [{"says": "", "title": "", "clip": "a.mp4"}])["text"] == ""
-    assert post.draft("reel", [{"says": "Hi there. Bye.", "title": "Watch this", "clip": "a.mp4"}])["title"] == "Watch this"
+    blank = {"title": "", "text": "", "hashtags": []}
+    filled = post.filled(blank, [{"says": "Oh, do I not have Redis installed? Yeah, okay.", "title": ""}])
+    assert filled["text"] == filled["title"] == "Oh, do I not have Redis installed?"
+    assert post.filled(blank, [{"says": "", "title": ""}])["text"] == ""
+    assert post.filled(blank, [{"says": "Hi there. Bye.", "title": "Watch this"}])["title"] == "Watch this"
+    assert post.filled(blank | {"text": "Mine"}, [{"says": "Hi there.", "title": ""}])["text"] == "Mine"
 
 
 def test_a_paid_post_says_so_first_and_carries_what_the_brief_asks_for():
@@ -61,6 +67,7 @@ def test_an_unpaid_post_has_no_label():
 @pytest.mark.parametrize("text, broken", [
     ("#ad He forgot @caleb #ClippedWithWayin #WayinVideo", None),
     ("He forgot @caleb #ClippedWithWayin #WayinVideo", "starts with #ad"),
+    ("#adhd He forgot @caleb #ClippedWithWayin #WayinVideo", "starts with #ad"),
     ("#ad He forgot @caleb #WayinVideo", "#ClippedWithWayin"),
     ("#ad He forgot #ClippedWithWayin #WayinVideo", "@caleb"),
     ("#ad He forgot @caleb #ClippedWithWayin #WayinVideo #a #b #c", "at most 5 hashtags"),
@@ -72,9 +79,18 @@ def test_the_wording_is_checked_against_the_platform_and_the_brief(text, broken)
     assert failed == [] if broken is None else len(failed) == 1 and broken in failed[0]
 
 
+def test_a_hashtag_that_only_begins_like_the_label_is_not_the_label():
+    assert post.written(PLATFORMS["tiktok"], POST | {"text": "#adhd tips"}, post.BRAND, BRIEF)[1].startswith("#ad #adhd tips")
+
+
+def test_words_to_avoid_are_looked_for_on_screen_too():
+    failed = [line for ok, line in post.wording(PLATFORMS["tiktok"], "", "fine", post.BRIEF | {"avoid": ["damn"]}, "that damn thing") if not ok]
+    assert failed == ["TikTok leaves out damn"]
+
+
 def test_the_views_a_campaign_needs_are_worked_out():
     assert post.payout(BRIEF | {"per_1000_views": 1.5, "payout": [5, 350]}) == "Pays 1.5 per 1,000 views: the first payout (5) needs 3,334 views, the most (350) is reached at 233,334."
-    assert post.payout(post.BRIEF) == ""
+    assert post.payout(post.BRIEF) == "" and post.payout(BRIEF | {"per_1000_views": 1.5, "payout": [350]}) == ""
 
 
 def test_the_check_says_pass_or_what_failed_on_its_first_line():

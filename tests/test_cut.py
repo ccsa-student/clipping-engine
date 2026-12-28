@@ -153,6 +153,23 @@ def test_captions_follow_when_a_moment_is_made_longer_or_shorter(start, end, cap
     assert cut.fitted(pick, COUNTED) == captions
 
 
+def test_words_written_where_nobody_speaks_are_spread_over_the_moment():
+    clips, picks = {"a.mp4": clip([])}, [pick(2, 6, "look at this jump")]
+    parts = cut.timeline(picks, [[shot(2)]], clips, FPS)
+    lines = cut.captions(picks, parts, clips, FPS)
+    assert " ".join(l["text"] for l in lines) == "look at this jump" and lines[0]["from"] == 0 and lines[-1]["to"] == 120
+
+
+def test_words_to_bleep_are_starred_in_any_text():
+    assert cut.starred("Damn, that was a damned mess", ["damn*"]) == "D***, that was a d***** mess"
+
+
+def test_a_bleep_covers_the_word_whether_it_was_misheard_or_cleaned_up():
+    clips = {"a.mp4": clip(said("that dam thing is damn loud"))}
+    moment = pick(1, 4, "that damn thing is d*mn loud")
+    assert [start for start, _ in cut.rude(moment, clips, ["damn"])] == [1.4, 2.6]
+
+
 def test_a_word_taken_out_of_the_captions_stays_out():
     assert cut.fitted({"start": 0, "end": 3.9, "says": "two four", "says_for": [0, 3.9]}, COUNTED) == "two four"
 

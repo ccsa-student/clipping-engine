@@ -54,10 +54,14 @@ The program hears loudness and wording. It does not understand a joke. Open this
 
 ## No NVIDIA card?
 
-It works without one, only slower. If [OpenWhispr](https://openwhispr.com) is installed with a Whisper model, that hears the words. If not, a small model runs on your processor.
+It works without one, only slower: a clip of four minutes took four and a half on a six-core processor. If [OpenWhispr](https://openwhispr.com) is installed with a Whisper model, that hears the words. If not, a small model runs on your processor.
 
 ## Good to know
 
-Use only clips you are allowed to use. Typefaces are bundled under the SIL Open Font License and the face detector under MIT, with their licences next to them. The real Instagram typeface is not open, so a close stand-in is used.
+Use only clips you are allowed to use.
+
+If a recording has several sound tracks, the first is used. Languages written without spaces, such as Japanese, Chinese and Thai, do not get usable captions yet.
+
+Typefaces are bundled under the SIL Open Font License and the face detector under MIT, with their licences next to them. The real Instagram typeface is not open, so a close stand-in is used.
 
 To work on the program itself: [_meta/plan.md](_meta/plan.md) is what it should do, [_meta/passes.md](_meta/passes.md) what was fixed and what is still rough. For the tests, install `pytest` into `~/.clipping-engine/venv` and run `python -m pytest` with it.

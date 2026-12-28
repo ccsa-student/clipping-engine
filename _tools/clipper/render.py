@@ -44,7 +44,7 @@ def graph(clip, shot, fps):
     elif abs(H - sum(tall)) < 12:
         tall[-1] += H - sum(tall)
     ids = range(len(crops))
-    lines = [f"[0:v]{media.colour(clip)}scale={clip['width']}:{clip['height']},setsar=1,fps={fps},split={len(crops)}" + "".join(f"[s{i}]" for i in ids)]
+    lines = [f"[0:v]{media.steady(clip, fps)}scale={clip['width']}:{clip['height']},setsar=1,split={len(crops)}" + "".join(f"[s{i}]" for i in ids)]
     for i, (x, y, w, h) in enumerate(crops):
         x = glide(shot) if len(crops) == 1 else x
         lines.append(f"[s{i}]crop={w}:{h}:x='{x}':y={y},scale={W}:{tall[i]}:flags=lanczos:out_color_matrix=bt709:out_range=tv[p{i}]")
@@ -54,16 +54,18 @@ def graph(clip, shot, fps):
         lines.append(f"[p1]scale={size}:{size}:flags=lanczos,format=yuva420p[c];[c][m]alphamerge[d];[p0][d]overlay={x}:{y}:shortest=1[j]")
     else:
         lines.append("".join(f"[p{i}]" for i in ids) + (f"vstack={len(crops)}[j]" if len(crops) > 1 else "null[j]"))
-    return ";".join(lines) + f";[j]pad={W}:{H}:0:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration=2,format=yuv420p"
+    return ";".join(lines) + f";[j]crop={W}:'min(ih,{H})',pad={W}:{H}:0:(oh-ih)/2,setsar=1,format=yuv420p"
 
 
 def part(clip, shot, fps, out):
-    media.ffmpeg("-ss", shot["from"], "-t", shot["frames"] / fps + 1, "-i", clip["file"], "-filter_complex", graph(clip, shot, fps),
-                 "-frames:v", shot["frames"], "-an", *codec(14), "-bf", 0, *TAGS, out)
+    rough = out.with_suffix(".part.mp4")
+    media.ffmpeg(*media.opened(clip, shot["from"]), "-filter_complex", graph(clip, shot, fps),
+                 "-frames:v", shot["frames"], "-an", *codec(14), "-bf", 0, *TAGS, rough)
+    rough.replace(out)
 
 
 def still(clip, shot, at):
-    raw = media.ffmpeg("-ss", at, "-t", 1, "-i", clip["file"], "-filter_complex", graph(clip, shot | {"from": at}, 30) + ",scale=in_color_matrix=bt709,format=bgr24",
+    raw = media.ffmpeg(*media.opened(clip, at), "-filter_complex", graph(clip, shot | {"from": at}, 30) + ",scale=in_color_matrix=bt709,format=bgr24",
                        "-frames:v", 1, "-f", "rawvideo", "-")
     return np.frombuffer(raw, np.uint8).reshape(H, W, 3).copy()
 
@@ -72,9 +74,11 @@ def layered(p, texts):
     placed = []
     for kind, text, y in sorted(texts, key=lambda t: ("mark", "title", "caption").index(t[0])):
         sprite, (left, top, right, bottom) = look.place(p, kind, text, y)
-        for _, _, (x, above, end, below) in placed:
-            if left < end and right > x and top < below + 24 and bottom > above:
-                top, bottom = below + 24, below + 24 + bottom - top
+        for other, _, (x, above, end, below) in placed:
+            if left < end and right > x and top < below + 24 and bottom > above - 24:
+                tall = bottom - top
+                top = above - 24 - tall if other == "mark" and above > H / 2 else below + 24
+                bottom = top + tall
         placed.append((kind, sprite, (left, top, right, bottom)))
     lowest = max([look.floor(p, y) for kind, _, y in texts if kind != "mark"], default=H)
     over = max([0, *(box[3] - lowest for kind, _, box in placed if kind != "mark")])
@@ -92,7 +96,8 @@ def sheet(p, texts):
 def track(p, events, fps, folder):
     lines = ["ffconcat version 1.0"]
     for start, end, texts in events:
-        name = folder / f"{p['file']}-{hashlib.sha1(repr(texts).encode()).hexdigest()[:12]}.png"
+        logos = [Path(t).stat().st_mtime_ns for kind, t, _ in texts if kind == "mark" and look.is_picture(t)]
+        name = folder / f"{p['file']}-{hashlib.sha1(repr((p, texts, logos)).encode()).hexdigest()[:12]}.png"
         if not name.exists():
             canvas = sheet(p, texts)
             canvas[..., :3] /= np.maximum(canvas[..., 3:], 1e-6)

@@ -72,6 +72,10 @@ def bleep(words, banned):
     return starred, [(w.start, w.end) for w in words if rude(w)]
 
 
+def starred(text, banned):
+    return " ".join(w.text for w in bleep([Word(t, 0, 0, 1) for t in text.split()], banned)[0])
+
+
 def runs(words):
     found = [[]]
     for i, w in enumerate(words):
@@ -120,7 +124,13 @@ def heard(clip, start, end):
 
 
 def spoken(pick, clips):
-    return heard(clips[pick["clip"]], pick["start"], pick["end"])
+    nobody = [Word("", pick["start"], pick["end"], 1)] * bool(pick["says"])
+    return heard(clips[pick["clip"]], pick["start"], pick["end"]) or nobody
+
+
+def rude(pick, clips, banned):
+    words = spoken(pick, clips)
+    return sorted({*bleep(words, banned)[1], *bleep(retell(words, pick["says"]), banned)[1]})
 
 
 def fitted(pick, clip):

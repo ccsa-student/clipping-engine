@@ -100,8 +100,9 @@ def judge(clip, group, usual, seconds):
 
 
 def moment(clip, start, end, score, why, says=""):
-    return {"clip": Path(clip["file"]).name, "start": round(start, 2), "end": round(end, 2), "score": int(score),
-            "why": why, "says": says, "says_for": [round(start, 2), round(end, 2)], "title": "", "layout": "auto"}
+    start, end = round(float(start), 2), round(float(end), 2)
+    return {"clip": Path(clip["file"]).name, "start": start, "end": end, "score": int(score),
+            "why": why, "says": says, "says_for": [start, end], "title": "", "layout": "auto"}
 
 
 def spoken(clip, span):
@@ -123,7 +124,7 @@ def spoken(clip, span):
     return found
 
 
-def silent(clip, span):
+def loudest(clip, span):
     length = min(sum(span) / 2, clip["duration"])
     beats = max(1, int(clip["duration"] * 2))
     sound = np.array([max(between(clip, i / 2, i / 2 + 0.5)) for i in range(beats)], float)
@@ -132,7 +133,10 @@ def silent(clip, span):
     found = []
     for i in np.argsort(-lift)[:40]:
         start = min(max(i / 2 - 0.4 * length, 0), clip["duration"] - length)
-        found.append(moment(clip, start, start + length, np.clip(35 + 6 * lift[i], 0, 70), "loudest and busiest part, nobody talking"))
+        words = [w for w in clip["words"] if w.end > start and w.start < start + length]
+        edges = [start, start + length] + [t for w in words for t in (w.start, w.end)]
+        why = "loudest and busiest part" + ", nobody talking" * (not words)
+        found.append(moment(clip, min(edges), max(edges), np.clip(35 + 6 * lift[i], 0, 70), why, " ".join(w.text for w in words)))
     return found
 
 
@@ -145,7 +149,7 @@ def moments(clips, seconds, span, count=12):
 
     def lasts(m):
         return sum(b - a for a, b in pieces(named[m["clip"]], m["start"], m["end"]))
-    ranked = [m for c in clips for m in (c["words"] and spoken(c, span)) or silent(c, span)]
+    ranked = [m for c in clips for m in (c["words"] and spoken(c, span)) or loudest(c, span)]
     pool = []
     for m in sorted(ranked, key=lambda m: -m["score"]):
         if len(pool) < 60 and all(apart(m, p) for p in pool):

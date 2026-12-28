@@ -22,7 +22,7 @@ def shot(crops, **more):
 
 def pixels(path):
     c = media.probe(path)
-    return np.stack(list(media.frames(c, 0, c["duration"] + 1, c["fps"], c["width"])))
+    return np.stack(list(media.frames(c, 0, c["duration"], c["fps"], c["width"])))
 
 
 def test_panels_are_stacked_in_the_order_given(clip, tmp_path):
@@ -44,6 +44,29 @@ def test_a_floating_camera_is_round_and_leaves_the_game_around_it(clip, tmp_path
 def test_a_part_has_exactly_the_frames_asked_for_even_past_the_end(clip, tmp_path):
     render.part(clip, shot([[600, 0, 608, 1080]], **{"from": 3.6, "frames": 25}), FPS, tmp_path / "a.mp4")
     assert len(pixels(tmp_path / "a.mp4")) == 25
+
+
+def test_a_recording_that_stores_only_changes_is_cut_at_the_right_time(recorded, tmp_path):
+    for start, white in ((1, list(range(60, 66))), (6, [])):
+        render.part(recorded, shot([[110, 0, 102, 180]], **{"from": start, "frames": 90}), FPS, tmp_path / "a.mp4")
+        seen = pixels(tmp_path / "a.mp4")
+        assert len(seen) == 90 and [i for i, f in enumerate(seen) if f.mean() > 128] == white
+
+
+def test_a_crop_made_too_narrow_by_hand_still_fills_the_frame(clip, tmp_path):
+    render.part(clip, shot([[600, 0, 400, 1080]]), FPS, tmp_path / "a.mp4")
+    seen = pixels(tmp_path / "a.mp4")[5]
+    assert seen.shape == (1920, 1080, 3) and seen[10].max() > 150 and seen[-10].max() > 150
+
+
+def test_a_part_that_was_interrupted_is_not_mistaken_for_a_finished_one(clip, tmp_path, monkeypatch):
+    def stopped(*asked, **more):
+        asked[-1].write_bytes(b"half")
+        raise KeyboardInterrupt
+    monkeypatch.setattr(render.media, "ffmpeg", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        render.part(clip, shot([[600, 0, 608, 1080]]), FPS, tmp_path / "a.mp4")
+    assert not (tmp_path / "a.mp4").exists()
 
 
 def test_the_crop_glides_to_its_new_place(clip, tmp_path):
@@ -95,6 +118,24 @@ def test_marks_in_two_corners_share_a_line_and_the_title_keeps_clear_of_them():
     rows = np.flatnonzero(only.max(1) > 0)
     assert np.ptp(rows) < 110 and only[:, :540].max() == only[:, 540:].max() == 1
     assert np.array_equal(both[:rows[-1] + 12], only[:rows[-1] + 12]) and both[rows[-1] + 12:].max() == 1
+
+
+def test_captions_keep_off_a_mark_at_the_bottom():
+    p = look.platforms()["tiktok"]
+    boxes = {kind: box for kind, _, box in render.layered(p, [("mark", "@someone", "bottom left"), ("caption", "a caption that is wide enough", 1190)])}
+    assert boxes["caption"][3] < boxes["mark"][1] or boxes["caption"][1] > boxes["mark"][3]
+
+
+def test_a_new_look_or_logo_is_drawn_again(tmp_path):
+    p, logo = look.platforms()["tiktok"], tmp_path / "logo.png"
+    events = [(0, 30, [("caption", "HELLO", 1190), ("mark", str(logo), "top right")])]
+
+    def drawn(p):
+        return render.track(p, events, FPS, tmp_path).read_text("utf-8")
+    cv2.imwrite(str(logo), np.full((50, 100, 3), 90, np.uint8))
+    first, bigger = drawn(p), drawn(p | {"caption": p["caption"] | {"size": 90}})
+    cv2.imwrite(str(logo), np.full((50, 120, 3), 200, np.uint8))
+    assert len({first, bigger, drawn(p)}) == 3
 
 
 @pytest.mark.parametrize("rate, start, suffix", [(30, 1.2, "mp4"), (60, 1.337, "mp4"), (25, 0.71, "mkv"), ("24000/1001", 1.05, "mp4")])

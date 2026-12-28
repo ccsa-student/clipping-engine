@@ -53,3 +53,39 @@ def test_loudness_is_measured_in_lufs():
     tone = np.repeat(np.sin(2 * np.pi * 1000 * t)[:, None], 2, 1).astype(np.float32) * 0.1
     loud, peak = media.loudness(tone)
     assert loud == pytest.approx(-20, abs=0.7) and peak == pytest.approx(-20, abs=0.7)
+
+
+def lit(clip, start, end, rate):
+    return [i for i, f in enumerate(media.frames(clip, start, end, rate, 320)) if f.mean() > 128]
+
+
+def test_a_recording_that_stores_only_changes_keeps_its_timing(recorded):
+    assert lit(recorded, 1, 5, 4) == [8] and lit(recorded, 3.1, 4, 30) == [0, 1, 2]
+    assert len(list(media.frames(recorded, 6, 10, 4, 320))) == 16 and lit(recorded, 6, 10, 4) == []
+    assert recorded["fps"] == 30
+
+
+def test_sound_that_starts_late_stays_late(wide, tmp_path):
+    late = make(tmp_path / "late.mkv", "-i", wide, "-af", "atrim=start=1", "-c:v", "copy")
+    heard = np.abs(media.sound(media.probe(late), 0, 2)[:, 0]) > 0.01
+    assert np.argmax(heard) / media.RATE == pytest.approx(1, abs=0.03)
+
+
+def test_a_bright_clip_that_only_says_how_bright_is_still_read(tmp_path):
+    hdr = make(tmp_path / "hdr.mp4", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1", "-pix_fmt", "yuv420p", "-x264-params", "transfer=arib-std-b67")
+    clip = media.probe(hdr)
+    assert clip["hdr"] and len(list(media.frames(clip, 0, 1, 4, 160))) == 4
+
+
+def test_a_recording_that_was_cut_off_still_has_a_length(tmp_path):
+    path = tmp_path / "crashed.mkv"
+    path.write_bytes(media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=3", "-f", "matroska", "-"))
+    assert media.probe(path)["duration"] == pytest.approx(3, abs=0.1)
+
+
+def test_a_file_without_a_picture_is_refused_by_name(tmp_path):
+    (tmp_path / "._talk.mov").write_bytes(b"not a video")
+    sound = make(tmp_path / "sound.mp4", "-f", "lavfi", "-i", "sine=440:d=1")
+    for path in (tmp_path / "._talk.mov", sound):
+        with pytest.raises(ValueError, match="talk.mov|sound.mp4"):
+            media.probe(path)

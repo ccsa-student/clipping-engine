@@ -7,6 +7,7 @@ import yaml
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 W, H = 1080, 1920
+PICTURES = ".png", ".jpg", ".jpeg", ".webp"
 SHARED = Path(__file__).parents[2] / "_shared"
 
 
@@ -65,16 +66,20 @@ def split(words, fits, length):
     return words
 
 
+def room(p, kind):
+    return W - 2 * max(p["safe"]["left"], p["safe"]["right"]) - 2 * margins(p, kind)[0]
+
+
 def wrap(p, kind, text):
-    length = measure(p, kind)
-    room = W - 2 * max(p["safe"]["left"], p["safe"]["right"]) - 2 * margins(p, kind)[0]
-    return split(text.split(), lambda line: length(line) <= room, length)
+    length, most = measure(p, kind), room(p, kind)
+    return split(text.split(), lambda line: length(line) <= most, length)
 
 
-def titled(p, text, lines=3):
+def sized(p, kind, text, lines=3):
+    most = min(1, room(p, kind) / max(map(measure(p, kind), text.split()), default=1))
     for size in (1, 0.9, 0.8, 0.7):
-        smaller = p | {"title": p["title"] | {"size": round(size * p["title"]["size"])}}
-        if len(wrap(smaller, "title", text)) <= lines:
+        smaller = p | {kind: p[kind] | {"size": int(min(size, most) * p[kind]["size"])}}
+        if len(wrap(smaller, kind, text)) <= lines:
             break
     return smaller
 
@@ -90,7 +95,7 @@ def over(canvas, color, alpha):
 
 
 def draw(p, kind, text):
-    p = titled(p, text) if kind == "title" else p
+    p = sized(p, kind, text)
     style, f, lines = p[kind], font(p, kind), wrap(p, kind, text)
     size, (px, top, bottom) = style["size"], margins(p, kind)
     cap = -f.getbbox("H", anchor="ls")[1]
@@ -133,18 +138,19 @@ def floor(p, y):
     return usual if y <= usual else H - p["safe"]["bottom_without_ads"]
 
 
+def is_picture(name):
+    return Path(name).suffix.lower() in PICTURES
+
+
 def logo(path):
-    image = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
-    if image.shape[2] == 3:
-        image = cv2.cvtColor(image, cv2.COLOR_BGR2BGRA)
+    image = np.asarray(Image.open(path).convert("RGBA"), np.float32)[..., [2, 1, 0, 3]] / 255
     size = min(260 / image.shape[1], 130 / image.shape[0])
-    image = image.astype(np.float32) / 255
     image[..., :3] *= image[..., 3:]
     return cv2.resize(image, None, fx=size, fy=size, interpolation=cv2.INTER_AREA)
 
 
 def mark(p, text, corner):
-    sprite = logo(text) if text.lower().endswith(".png") else draw(p | {"mark": p["caption"] | {"size": 44}}, "mark", text)
+    sprite = logo(text) if is_picture(text) else draw(p | {"mark": p["caption"] | {"size": 44}}, "mark", text)
     (h, w), safe = sprite.shape[:2], p["safe"]
     left = safe["left"] if "left" in corner else W - safe["right"] - w
     top = safe["top"] if "top" in corner else H - safe["bottom"] - h
