@@ -8,10 +8,9 @@ const poster = run => run.videos[0]?.posts[0] && at("run", run.name, "05_post", 
 const spoken = name => name.replace(/^\d{4}-\d\d-\d\d-/, "").replaceAll("-", " ").replace(/^./, c => c.toUpperCase())
 
 export default function clips(page, wanted) {
-  let runs = [], job = { running: false, lines: [] }, open = wanted, shape = "reel", app = 0, which = 0, sending = "", timer, gone = false, changed = false
-  const left = h("div", { className: "stack" }), right = h("div", { className: "stack" })
-  put(page, head("Clip it", "Give it long recordings. It finds the moments, cuts them, fits them to a phone and writes the captions. Everything stays on this computer."),
-    h("div", { className: "two" }, left, right))
+  let runs = [], job = { running: false, lines: [] }, open = wanted, shape = "reel", app = 0, which = 0, sending = "", timer, gone = false, changed = false, byFolder = false
+  const top = h("div", { className: "stack" }), right = h("div", { className: "stack", style: { "margin-top": "20px" } }), wide = new Set()
+  put(page, head("Clip", "Long recordings in, the best moments out as vertical videos."), top, right)
 
   const now = () => runs.find(r => r.name === open)
   const busy = () => job.running || sending
@@ -56,21 +55,16 @@ export default function clips(page, wanted) {
 
   function side() {
     const picker = h("input", { type: "file", multiple: true, accept: "video/*,.mkv,.ts,.flv", hidden: true, onchange: e => send(e.target.files) })
-    const folder = h("input", { placeholder: "C:\\Videos\\stream" })
-    const from = left.querySelector(".folder input")?.value
-    if (from) folder.value = from
-    const drop = h("div", { className: "drop", ondragover: e => { e.preventDefault(); drop.classList.add("over") }, ondragleave: () => drop.classList.remove("over"),
+    const folder = h("input", { placeholder: "C:\\Videos\\stream", ariaLabel: "Folder on this computer", value: top.querySelector("form input")?.value ?? "" })
+    const drop = h("section", { className: "drop", ondragover: e => { e.preventDefault(); drop.classList.add("over") }, ondragleave: () => drop.classList.remove("over"),
       ondrop: e => { e.preventDefault(); drop.classList.remove("over"); send(e.dataTransfer.files) } },
-      h("strong", {}, sending || "Drop recordings here"), picker, button("Choose files", () => picker.click(), { disabled: busy() }),
-      h("div", { className: "choice" }, [["reel", "One reel of the best moments"], ["clips", "A separate clip of each"]].map(([v, label]) =>
-        button(label, () => { shape = v; side() }, { ariaPressed: String(shape === v) }))),
-      h("form", { className: "field folder", style: { width: "100%", "text-align": "left" }, onsubmit: e => { e.preventDefault(); go(() => ask("/api/runs", { folder: folder.value, shape })).then(detail) } },
-        h("span", {}, "Or use a folder without copying it"), h("div", { style: { display: "flex", gap: "6px" } }, folder, h("button", { className: "main", disabled: busy() }, "Start"))))
-    put(left, drop, h("section", {}, h("h2", { style: { margin: "0 0 8px" } }, "Made so far"), runs.length ? h("div", { className: "runs" }, runs.map(r =>
-      button([poster(r) ? h("img", { src: poster(r), alt: "" }) : h("span", { className: "noimg" }), h("span", {}, h("b", {}, spoken(r.name)),
-        h("span", { className: "soft" }, r.shape === "reel" ? "One reel" : `${r.picks.length} clips`, r.check && r.check !== "pass" ? ", needs a look" : ""))],
-      () => { if (changed && !confirm("Leave without making your changes?")) return; changed = false; open = r.name; which = app = 0; side(); detail() }, { ariaPressed: String(r.name === open) })))
-      : h("p", { className: "soft" }, "Nothing yet. Your first videos will show up here.")))
+      h("div", {}, h("strong", {}, sending || "Drop recordings here"), h("span", { className: "soft" }, "Everything stays on this computer")), picker,
+      h("div", { className: "tabs" }, [["reel", "One reel"], ["clips", "Separate clips"]].map(([v, label]) => button(label, () => { shape = v; side() }, { ariaPressed: String(shape === v) }))),
+      h("div", { className: "actions" }, button("Use a folder", () => { byFolder = !byFolder; side() }, { ariaExpanded: String(byFolder) }), button("Choose files", () => picker.click(), { className: "main", disabled: busy() })),
+      byFolder && h("form", { onsubmit: e => { e.preventDefault(); go(() => ask("/api/runs", { folder: folder.value, shape })).then(detail) } }, folder, h("button", { disabled: busy() }, "Start")))
+    put(top, drop, runs.length > 0 && h("div", { className: "runs", role: "group", ariaLabel: "Made so far" }, runs.map(r =>
+      button([poster(r) ? h("img", { src: poster(r), alt: "" }) : h("span", { className: "noimg" }), h("span", {}, h("b", {}, spoken(r.name)), r.shape === "reel" ? "One reel" : `${r.picks.length} clips`, r.check && r.check !== "pass" ? ", needs a look" : "")],
+        () => { if (changed && !confirm("Leave without making your changes?")) return; changed = false; open = r.name; which = app = 0; side(); detail() }, { ariaPressed: String(r.name === open) }))))
   }
 
   function progress() {
@@ -94,44 +88,39 @@ export default function clips(page, wanted) {
   }
 
   function result(run) {
-    const video = run.videos[which] ?? run.videos[0], post = video.posts[app] ?? video.posts[0], bad = video.checks.filter(([ok]) => !ok)
+    const video = run.videos[which] ?? run.videos[0], post = video.posts[app] ?? video.posts[0], bad = video.checks.filter(([ok]) => !ok), eyes = run.by_hand.length
     const file = name => at("run", run.name, "04_render", video.name, name)
     const plain = [post.title && `Title: ${post.title}`, post.text].filter(Boolean).join("\n\n")
     const player = h("video", { className: "phone", controls: true, playsInline: true, src: `${file(`${post.file}.mp4`)}?${run.made}`, poster: at("run", run.name, "05_post", video.name, `${post.file}-cover.jpg`) })
-    return h("section", { className: "panel stack" },
-      h("div", { style: { display: "flex", gap: "12px", "justify-content": "space-between", "flex-wrap": "wrap" } }, h("h2", {}, spoken(run.name)),
-        h("div", { className: "actions" }, button("Edit it", () => location.hash = `#/edit/${encodeURIComponent(`${run.name}|${video.name}`)}`, { className: "main" }), button("Use it everywhere", () => location.hash = "#/everywhere"))),
-      run.videos.length > 1 && h("div", { className: "tabs" }, run.videos.map((v, i) => button(`Clip ${i + 1}`, () => { which = i; detail() }, { ariaPressed: String(i === which) }))),
-      h("div", { className: "result" }, player, h("div", { className: "stack" },
-        h("div", { className: "tabs" }, video.posts.map((p, i) => button(p.name, () => { app = i; detail() }, { ariaPressed: String(i === app) }))),
-        h("div", { className: "stack", style: { gap: "8px" } }, h("h3", {}, "Post text"), h("p", { className: "posttext" }, plain || "No words in this one yet."), h("div", {}, button("Copy text", () => copy(plain, "Post text")))),
-        h("div", { className: "stack", style: { gap: "8px" } }, h("h3", {}, bad.length ? "Fix before posting" : "Every automatic check passed"),
-          h("ul", { className: "checks" }, bad.map(([, line]) => h("li", { className: "bad" }, line)), run.by_hand.map(line => h("li", { className: "look" }, line)))),
-        h("div", { className: "actions" }, [[`${post.file}.mp4`, "Download video"], ["clean.mp4", "Without words"], ["captions.srt", "Subtitles"], ["cutlist.edl", "Cut list"]].map(([name, label]) =>
-          h("a", { href: file(name), download: `${run.name}-${video.name}-${name}` }, label))))))
+    const get = (name, label) => h("a", { className: "button", href: file(name), download: `${run.name}-${video.name}-${name}` }, label)
+    return h("section", { className: "panel result" }, player, h("div", { className: "stack", style: { gap: "26px" } },
+      h("div", { className: "between" }, h("h2", {}, spoken(run.name)), h("div", { className: "actions" }, button("Publish", () => location.hash = "#/everywhere"), button("Edit", () => location.hash = `#/edit/${encodeURIComponent(`${run.name}|${video.name}`)}`, { className: "main" }))),
+      h("div", { className: "actions" }, run.videos.length > 1 && h("div", { className: "tabs" }, run.videos.map((v, i) => button(`Clip ${i + 1}`, () => { which = i; detail() }, { ariaPressed: String(i === which) }))),
+        h("div", { className: "tabs" }, video.posts.map((p, i) => button(p.name, () => { app = i; detail() }, { ariaPressed: String(i === app) })))),
+      h("div", { className: "stack", style: { gap: "8px" } }, h("div", { className: "between" }, h("h3", {}, "Post text"), button("Copy", () => copy(plain, "Post text"), { className: "plain" })), h("p", { className: "posttext" }, plain || "No words in this one yet.")),
+      h("div", { className: "actions" }, get(`${post.file}.mp4`, "Download video"), get("clean.mp4", "Without words"), get("captions.srt", "Subtitles"), get("cutlist.edl", "Cut list")),
+      h("details", { className: "fold", open: bad.length > 0 }, h("summary", {}, bad.length ? "Fix before posting" : "Checks passed", eyes > 0 && `, ${eyes} to look at yourself`),
+        h("ul", { className: "checks" }, bad.map(([, line]) => h("li", { className: "bad" }, line)), run.by_hand.map(line => h("li", {}, line))))))
   }
 
   function moments(run) {
     const picks = run.picks, spare = run.runners_up, redo = () => { changed = true; again.replaceWith(again = moments(run)) }
-    const number = (p, key) => h("input", { type: "number", step: 0.1, min: 0, value: p[key], ariaLabel: key === "start" ? "Starts at second" : "Ends at second", onchange: e => { p[key] = Number(e.target.value); redo() } })
+    const number = (p, key) => h("input", { type: "number", step: 0.1, min: 0, value: p[key], onchange: e => { p[key] = Number(e.target.value); redo() } })
     const row = (p, i) => {
       const seen = h("video", { muted: true, preload: "metadata", playsInline: true, src: `${at("source", run.name, p.clip)}#t=${p.start},${p.end}`, title: "Play this moment",
-        onclick: () => { if (!seen.paused) return seen.pause(); seen.muted = false; seen.currentTime = p.start; seen.play() }, ontimeupdate: () => seen.currentTime >= p.end && seen.pause() })
-      return h("article", { className: "moment" }, h("div", {}, seen, h("p", { className: "soft num", style: { margin: "6px 0 0" } }, `${p.clip}, ${clock(p.start)}`)),
-        h("div", { className: "stack", style: { gap: "10px" } }, h("div", { className: "set" }, field("Start", number(p, "start")), field("End", number(p, "end")),
-          field("Words on top", h("input", { value: p.title ?? "", placeholder: "None", onchange: e => { p.title = e.target.value; changed = true } })),
-          field("Framing", select(run.layouts.map(l => [l, LAYOUTS[l] ?? l]), p.layout || "auto", v => { p.layout = v; changed = true }))),
-          field("Captions", h("textarea", { rows: 2, value: p.says ?? "", onchange: e => { p.says = e.target.value; changed = true } })),
-          h("p", { className: "soft", style: { margin: 0 } }, `${p.score} out of 100. ${(p.why ?? "").replace(/^./, c => c.toUpperCase())}.`)),
-        h("div", { className: "side" }, button("↑", () => { picks.splice(i - 1, 0, ...picks.splice(i, 1)); redo() }, { disabled: !i, ariaLabel: "Move earlier" }),
-          button("↓", () => { picks.splice(i + 1, 0, ...picks.splice(i, 1)); redo() }, { disabled: i === picks.length - 1, ariaLabel: "Move later" }),
-          button("Remove", () => { spare.unshift(...picks.splice(i, 1)); redo() }, { disabled: picks.length === 1 })))
+        onclick: e => { e.preventDefault(); if (!seen.paused) return seen.pause(); seen.muted = false; seen.currentTime = p.start; seen.play() }, ontimeupdate: () => seen.currentTime >= p.end && seen.pause() })
+      const tool = (label, name, act, disabled) => button(label, e => { e.preventDefault(); act(); redo() }, { className: "plain", ariaLabel: name, title: name, disabled })
+      return h("details", { className: "moment", open: wide.has(p), ontoggle: e => e.target.open ? wide.add(p) : wide.delete(p) },
+        h("summary", {}, seen, h("span", {}, h("span", { className: "line" }, p.title || p.says || "Nobody talks here"), h("span", { className: "soft num" }, `${p.clip}, ${clock(p.start)} to ${clock(p.end)}`)), h("span", { className: "soft num", title: "Score out of 100" }, p.score),
+          h("span", { className: "order" }, tool("↑", "Move earlier", () => picks.splice(i - 1, 0, ...picks.splice(i, 1)), !i), tool("↓", "Move later", () => picks.splice(i + 1, 0, ...picks.splice(i, 1)), i === picks.length - 1), tool("✕", "Remove", () => spare.unshift(...picks.splice(i, 1)), picks.length === 1))),
+        h("div", { className: "stack" }, h("div", { className: "set" }, field("Start", number(p, "start")), field("End", number(p, "end")),
+          field("Framing", select(run.layouts.map(l => [l, LAYOUTS[l] ?? l]), p.layout || "auto", v => { p.layout = v; changed = true })), field("Words on top", h("input", { value: p.title ?? "", placeholder: "None", onchange: e => { p.title = e.target.value; changed = true } }))),
+          field("Captions", h("textarea", { rows: 2, value: p.says ?? "", onchange: e => { p.says = e.target.value; changed = true } })), p.why && h("p", { className: "soft", style: { margin: 0 } }, `${p.why.replace(/^./, c => c.toUpperCase())}.`)))
     }
-    let again = h("section", { className: "panel" }, h("div", { style: { display: "flex", "justify-content": "space-between", gap: "12px", "margin-bottom": "14px", "flex-wrap": "wrap" } },
-      h("div", {}, h("h2", {}, "The moments it chose"), h("p", { className: "soft", style: { margin: "4px 0 0" } }, "It hears loudness and wording, not jokes. Change what it got wrong and have it made again.")),
-      button("Make it again", () => { changed = false; go(() => ask(at("api", "runs", run.name, "picks"), { picks, runners_up: spare })).then(detail) }, { className: "main", disabled: busy() })),
-      picks.map(row), spare.length > 0 && h("details", { style: { "border-top": "1px solid #d3d8d9", "padding-top": "14px" } }, h("summary", { style: { cursor: "pointer", "font-weight": 700 } }, `${spare.length} more it nearly chose`),
-        h("table", { style: { "margin-top": "8px" } }, spare.map((p, i) => h("tr", {}, h("td", { className: "num", style: { "text-align": "left", "white-space": "nowrap" } }, `${p.clip} ${clock(p.start)}`), h("td", {}, p.says || "Nobody talks here"),
+    let again = h("section", { className: "panel" }, h("div", { className: "between", style: { "margin-bottom": "12px" } }, h("h2", {}, "The moments it chose"),
+      button("Make it again", () => { changed = false; go(() => ask(at("api", "runs", run.name, "picks"), { picks, runners_up: spare })).then(detail) }, { disabled: busy() })),
+      picks.map(row), spare.length > 0 && h("details", { className: "fold", style: { "border-top": "1px solid var(--line)", "padding-top": "16px" } }, h("summary", {}, `${spare.length} more it nearly chose`),
+        h("table", {}, spare.map((p, i) => h("tr", {}, h("td", { className: "soft num nowrap", style: { "text-align": "left" } }, `${p.clip} ${clock(p.start)}`), h("td", {}, p.says || "Nobody talks here"),
           h("td", {}, button("Use it", () => { picks.push(...spare.splice(i, 1)); redo() })))))))
     return again
   }

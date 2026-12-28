@@ -2,9 +2,9 @@
 
 | Area | Behind the screen |
 |---|---|
-| Clip it | the real engine: starts runs, shows progress, plays results, changes moments and makes them again |
-| Finishing edits | front end. Real video, real preview, kept in the browser. No export |
-| What to make, Making it, Use it everywhere, Paid work, Analytics | front end on sample data from `studio/sample.js` |
+| Clip | the real engine: starts runs, shows progress, plays results, changes moments and makes them again |
+| Edit | front end. Real video, real preview, kept in the browser. No export |
+| Plan, Create, Publish, Payment, Analytics | front end on sample data from `studio/sample.js` |
 
 It listens on this computer only and refuses requests from other websites.
 

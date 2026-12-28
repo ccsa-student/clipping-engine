@@ -28,7 +28,7 @@ export function s(tag, props = {}, ...kids) {
 export const put = (into, ...kids) => into.replaceChildren(...kids.flat(9).filter(Boolean))
 export const button = (label, onclick, props = {}) => h("button", { type: "button", onclick, ...props }, label)
 export const head = (title, lead, ...actions) => h("header", { className: "head" }, h("div", {}, h("h1", {}, title), h("p", {}, lead)), h("div", { className: "actions" }, actions))
-export const sampleNote = () => h("p", { className: "sample" }, "Sample data. This screen works, but nothing is connected behind it yet.")
+export const sampleNote = () => h("span", { className: "sample" }, "Sample data, not connected yet")
 export const field = (label, control) => h("label", { className: "field" }, h("span", {}, label), control)
 export const select = (options, value, onchange, props = {}) => h("select", { onchange: e => onchange(e.target.value), ...props },
   options.map(o => Array.isArray(o) ? o : [o, o]).map(([v, label]) => h("option", { value: v, selected: v === value }, label)))

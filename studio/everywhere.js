@@ -1,11 +1,11 @@
-import { button, copy, field, h, head, keep, notice, put, sampleNote, select, state } from "./kit.js"
+import { button, copy, h, head, keep, notice, put, sampleNote, select, state } from "./kit.js"
 
 const LIMIT = { thread: 280, work: 3000 }
 const DAYS = Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * 864e5))
 const named = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })
 
 export default function everywhere(page) {
-  const left = h("section", { className: "forms" }), middle = h("section", { className: "desk" }), week = h("section", { className: "week" })
+  const left = h("section", { className: "forms" }), middle = h("section", { className: "panel desk" }), week = h("section", { className: "week" })
   const now = () => state.pieces.find(p => p.id === state.piece) ?? state.pieces[0]
   const change = act => { act(); keep(); draw() }
   const write = (text, done, props = {}) => h("div", { contentEditable: "plaintext-only", role: "textbox", ariaMultiLine: "true", spellcheck: true, oninput: e => { done(e.target.innerText.replace(/\n$/, "")); keep(); count() }, ...props }, text)
@@ -24,12 +24,12 @@ export default function everywhere(page) {
   function draw() {
     const p = now()
     put(left, state.pieces.map(x => button([h("b", {}, x.name), h("span", {}, x.state === "ready" ? x.day === null ? "Ready, no day yet" : `Ready for ${named(DAYS[x.day])}` : "Draft")], () => change(() => state.piece = x.id), { ariaPressed: String(x === p), className: x.state })))
-    put(middle, h("div", { className: "deskbar" }, h("h2", {}, p.name), h("div", { className: "actions" }, field("Goes out", select([["", "No day yet"], ...DAYS.map((d, i) => [String(i), named(d)])], p.day === null ? "" : String(p.day), v => change(() => p.day = v === "" ? null : Number(v)))), button("Copy text", () => copy([p.title, p.text.replaceAll("\n---\n", "\n\n")].filter(Boolean).join("\n\n"), p.name)),
+    put(middle, h("div", { className: "between deskbar" }, h("h2", {}, p.name), h("div", { className: "actions" }, select([["", "No day yet"], ...DAYS.map((d, i) => [String(i), named(d)])], p.day === null ? "" : String(p.day), v => change(() => p.day = v === "" ? null : Number(v)), { ariaLabel: "Goes out" }), button("Copy text", () => copy([p.title, p.text.replaceAll("\n---\n", "\n\n")].filter(Boolean).join("\n\n"), p.name)),
       button(p.state === "ready" ? "Back to draft" : "Mark as ready", () => change(() => p.state = p.state === "ready" ? "draft" : "ready"), { className: p.state === "ready" ? "" : "main" }))), looks[p.id](p))
     put(week, h("h2", {}, "This week"), h("div", { className: "days" }, DAYS.map((d, i) => h("div", { ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); const x = state.pieces.find(x => x.id === e.dataTransfer.getData("text")); if (x) { change(() => x.day = i); notice(`${x.name} moved to ${named(d)}`) } } }, h("span", {}, i ? named(d) : "Today"),
       state.pieces.filter(x => x.day === i).map(x => h("button", { type: "button", draggable: true, className: x.state, ondragstart: e => e.dataTransfer.setData("text", x.id), onclick: () => change(() => state.piece = x.id) }, x.name))))))
     count()
   }
-  put(page, head("Use it everywhere", "One video, written again for each place it can go. Here: The turntable that ate belts."), h("div", { className: "every" }, left, middle), week, sampleNote())
+  put(page, head("Publish", ["One video, rewritten for each place it can go.", sampleNote()]), h("div", { className: "every" }, left, middle), week)
   draw()
 }

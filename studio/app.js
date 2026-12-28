@@ -8,8 +8,8 @@ import paid from "./paid.js"
 import stats from "./stats.js"
 
 const areas = [
-  ["ideas", "What to make", ideas], ["making", "Making it", making], ["clips", "Clip it", clips], ["edit", "Finishing edits", edit],
-  ["everywhere", "Use it everywhere", everywhere], ["paid", "Paid work", paid], ["analytics", "Analytics", stats],
+  ["ideas", "Plan", ideas], ["making", "Create", making], ["clips", "Clip", clips], ["edit", "Edit", edit],
+  ["everywhere", "Publish", everywhere], ["paid", "Payment", paid], ["analytics", "Analytics", stats],
 ]
 const page = document.getElementById("page"), bars = document.getElementById("bars")
 let leave
@@ -22,7 +22,7 @@ function show() {
   keep()
   document.title = `${title} | Studio`
   document.body.dataset.area = id
-  bars.replaceChildren(...areas.map(([to, label]) => h("a", { href: `#/${to}`, className: `to-${to}`, ariaCurrent: to === id ? "page" : null }, label)))
+  bars.replaceChildren(...areas.map(([to, label]) => h("a", { href: `#/${to}`, ariaCurrent: to === id ? "page" : null }, label)))
   bars.querySelector("[aria-current]").scrollIntoView({ block: "nearest", inline: "center" })
   page.replaceChildren()
   leave = open(page, detail)

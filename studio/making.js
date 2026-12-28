@@ -4,7 +4,7 @@ const PACE = 2.6
 const long = text => (text.match(/\S+/g)?.length ?? 0) / PACE
 
 export default function making(page) {
-  const sheet = h("section", { className: "sheetpaper" }), side = h("aside", { className: "stack" })
+  const sheet = h("section", { className: "panel sheetpaper" }), side = h("aside")
   let prompter
   const now = () => state.scripts.find(s => s.id === state.script) ?? state.scripts[0]
   const change = act => { act(); keep(); draw() }
@@ -21,14 +21,14 @@ export default function making(page) {
     sheet.querySelectorAll("textarea").forEach(grow)
     if (focus !== undefined) sheet.querySelectorAll(".av:not(.avhead)")[focus]?.querySelector("textarea").focus()
     const shots = script.rows.filter(r => r.show.trim()), left = shots.filter(r => !r.done).length
-    put(side, h("section", { className: "panel" }, h("h2", {}, `Runs ${clock(total)}`), h("p", { className: "soft" }, total > 60 ? "Too long for one short clip, fine as a full video." : "Short enough to be a clip by itself."), h("p", {}, long(script.rows[0].say) > 7 ? `The opening takes ${Math.round(long(script.rows[0].say))} seconds. Try to get to the point within five.` : "The opening gets to the point quickly.")),
-      h("section", { className: "panel" }, h("h2", {}, left ? `${left} of ${shots.length} shots to film` : "Everything is filmed"), h("div", { className: "shots" }, shots.map(r => h("label", {}, h("input", { type: "checkbox", checked: r.done, onchange: () => change(() => r.done = !r.done) }), h("span", {}, r.show)))),
+    put(side, h("h3", {}, "Running time"), h("div", { className: "runtime num" }, clock(total)), h("p", {}, total > 60 ? "A full video, too long for one short clip." : "Short enough to be a clip by itself."), long(script.rows[0].say) > 7 && h("p", {}, `The opening takes ${Math.round(long(script.rows[0].say))} seconds. Try to get to the point within five.`),
+      h("section", { style: { "margin-top": "32px" } }, h("h2", {}, left ? `${left} of ${shots.length} shots to film` : "Everything is filmed"), h("div", { className: "shots" }, shots.map(r => h("label", {}, h("input", { type: "checkbox", checked: r.done, onchange: () => change(() => r.done = !r.done) }), h("span", {}, r.show)))),
         !left && shots.length > 0 && button("Clip the recordings", () => location.hash = "#/clips", { className: "main" })))
   }
   function times() {
     let at = 0
     sheet.querySelectorAll(".when").forEach((e, i) => { e.textContent = clock(at); at += long(now().rows[i].say) })
-    side.querySelector("h2").textContent = `Runs ${clock(at)}`
+    side.querySelector(".runtime").textContent = clock(at)
   }
   function read() {
     let speed = 1, going = true, before = performance.now(), y = 0
@@ -42,8 +42,8 @@ export default function making(page) {
     const roll = t => { if (going) y += (t - before) / 1000 * speed * words.scrollHeight / total; before = t; words.style.translate = `0 ${-y}px`; if (y > words.scrollHeight) return box.close(); prompter = requestAnimationFrame(roll) }
     prompter = requestAnimationFrame(roll)
   }
-  put(page, head("Making it", "Write what you say next to what people see. The times follow your words, at a normal speaking pace.", select(state.scripts.map(s => [s.id, s.title]), state.script, v => change(() => state.script = v), { ariaLabel: "Script" }),
-    button("New script", () => { const id = Date.now().toString(36); state.scripts.unshift({ id, title: "Untitled", rows: [{ say: "", show: "", done: false }] }); state.script = id; keep(); dispatchEvent(new HashChangeEvent("hashchange")) }), button("Read it out", () => now().rows.some(r => r.say.trim()) ? read() : notice("Write something to say first"), { className: "main" })), h("div", { className: "making" }, sheet, side), sampleNote())
+  put(page, head("Create", ["What you say, next to what people see.", sampleNote()], select(state.scripts.map(s => [s.id, s.title]), state.script, v => change(() => state.script = v), { ariaLabel: "Script" }),
+    button("New script", () => { const id = Date.now().toString(36); state.scripts.unshift({ id, title: "Untitled", rows: [{ say: "", show: "", done: false }] }); state.script = id; keep(); dispatchEvent(new HashChangeEvent("hashchange")) }), button("Read it out", () => now().rows.some(r => r.say.trim()) ? read() : notice("Write something to say first"), { className: "main" })), h("div", { className: "making" }, sheet, side))
   draw()
   return () => cancelAnimationFrame(prompter)
 }
