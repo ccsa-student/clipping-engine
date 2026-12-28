@@ -435,9 +435,30 @@ def test_a_screen_too_wide_to_miss_the_camera_uses_the_best_crop_that_does():
     assert all(overlap(c, (380, 200, 200, 180)) < 0.05 * 36000 for c in seen["crops"] if c[2] > 200)
 
 
-def test_the_space_kept_for_a_face_covers_where_it_nods_to():
-    x, y, w, h = frame.reach(np.array([[420, 120 + 9 * i, 120, 160] for i in range(16)], np.float32))
-    assert y < 140 and y + h > 120 + 9 * 13 + 160
+def test_words_go_where_the_face_is_least_of_the_time():
+    room = np.stack([cv2.GaussianBlur(noise(1)[0], (0, 0), 30)] * 16)
+    high, low = (400, 120, 125, 170), (400, 260, 125, 170)
+    assert frame.view(room, sitting(*low, 13) + sitting(*high, 3))["text"] < 600
+    assert frame.view(room, sitting(*high, 13) + sitting(*low, 3))["text"] > 1000
+
+
+def test_a_face_that_stays_near_one_side_keeps_some_room():
+    face = (400, 120, 125, 170)
+    seen = sitting(*face, 20) + sitting(500, 120, 125, 170, 6)
+    room = np.stack([cv2.GaussianBlur(noise(1)[0], (0, 0), 30)] * 26)
+    shot = frame.view(room, seen)
+    (x, _, w, _), moves = shot["crops"][0], shot["moves"]
+    for at, box in enumerate(seen):
+        left = [x, *(to for t, to in moves if t + 0.35 <= at / 4)][-1]
+        assert min(box[0, 0] - left, left + w - box[0, 0] - box[0, 2]) > 0.07 * w
+
+
+def test_a_small_recording_is_not_enlarged_further(tmp_path):
+    media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=3", tmp_path / "small.mp4")
+    small = media.probe(tmp_path / "small.mp4")
+    assert frame.closest(small) == 1 and frame.closest(small | {"width": 1280, "height": 720}) < 1.3 and frame.closest(small | {"width": 1920, "height": 1080}) == 1.5
+    room = np.stack([cv2.GaussianBlur(noise(1)[0], (0, 0), 30)] * 16)
+    assert frame.view(room, sitting(420, 150, 60, 80), zoom=1)["crops"][0][3] > 535
 
 
 KNOWN = frame.Cam((640, 330, 288, 176), (640, 330, 288, 176), (740, 370, 60, 76))

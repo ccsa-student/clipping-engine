@@ -24,6 +24,7 @@ One target was added by the owner during pass 3: about 90% of words landing clos
 - A banner or label that spans a game is cut by a tall crop, and a caption may sit on a game's own text.
 - White Shorts text on a pale wall is hard to read. That is how the app's own default looks.
 - A dissolve in the original can end up at the start of a moment.
+- Somebody who turns right away from the camera is not seen as a face, so for a second or two they can sit at the edge of the crop.
 - Languages written without spaces, such as Japanese, Chinese and Thai, come out as one endless word, so they get no usable captions.
 - The program hears loudness and wording. It does not get a joke. [02_pick](../stages/02_pick/CONTEXT.md) is where somebody who does should look.
 
@@ -130,3 +131,13 @@ A reviewer who had not seen the code fed it what real people have: odd file name
 | a one-word setting such as `bleep: damn` was read letter by letter | read as meant | 18 |
 | the label check took `#adhd` for `#ad`, and words to avoid were not looked for on screen | whole words only, and on screen too | 17 |
 | a graphics card the speech model cannot use stopped the job | the processor takes over | 21 |
+
+### Pass 10 - the example runs again, and one for a campaign
+
+| Off | Now | Line |
+|---|---|---|
+| words covered a restless speaker's face for four fifths of a clip | they go where the face is least of the time | 12 |
+| a leaning speaker came close to the edge | more room on both sides, for about one more move a clip | 4 |
+| the ad label could not be read on a pale wall in Shorts | it is a little larger and has an outline | 17 |
+| small recordings were enlarged more than they had to be | the tallest crop there is, and no closer | 4 |
+| one clip peaked at -0.8 dBTP once it was packed | the limiter leaves more room | 23 |

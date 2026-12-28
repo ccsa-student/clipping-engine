@@ -422,12 +422,12 @@ def around(boxes):
     return left, top, right - left, bottom - top
 
 
-def one_crop(area, found):
+def one_crop(area, found, zoom):
     group = around([np.median(b, 0) for _, b in found])
-    crop, moves = portrait(area, group, FULL, 0.3), []
+    crop, moves = portrait(area, group, FULL, 0.3, zoom), []
     if len(found) == 1:
         index, seen = found[0]
-        spot, moves = follow(np.array(index) / FPS, seen[:, 0] + seen[:, 2] / 2, max(0.46 * crop[2] - group[2] / 2, 0.1 * crop[2]))
+        spot, moves = follow(np.array(index) / FPS, seen[:, 0] + seen[:, 2] / 2, max(0.42 * crop[2] - group[2] / 2, 0.1 * crop[2]))
         low, high = area[0], area[0] + area[2] - crop[2]
         crop[0] = clamp(spot - crop[2] / 2, low, high)
         moves = [[t, clamp(x - crop[2] / 2, low, high)] for t, x in moves]
@@ -462,12 +462,7 @@ def cameras(stills, area, faces, found, known, lively):
     return sorted(cams, key=lambda c: -c[1][3])
 
 
-def reach(boxes):
-    top, bottom = np.percentile(boxes[:, 1], 10), np.percentile(boxes[:, 1] + boxes[:, 3], 90)
-    return boxes[:, 0].mean(), top, boxes[:, 2].mean(), bottom - top
-
-
-def view(pictures, seen, want="auto", always=None, known=None, lively=None):
+def view(pictures, seen, want="auto", always=None, known=None, lively=None, zoom=1.5):
     stills = pictures[::max(1, len(pictures) // 32)]
     area, lively = picture(stills), restless(stills) if lively is None else lively
     found = [(i, boxes) for i, boxes in people(seen) if np.median(boxes[:, 3]) > 0.04 * area[3]]
@@ -504,11 +499,11 @@ def view(pictures, seen, want="auto", always=None, known=None, lively=None):
         crops = [largest(area, FULL, middle(area))]
     elif faces:
         layout = "full"
-        crops, moves = one_crop(area, found)
+        crops, moves = one_crop(area, found, zoom)
     else:
         crops = [reading(stills, area, None, [FULL, 3 / 4, 1, 4 / 3, 16 / 9][:1 if want == "full" else 5], always)]
         layout = "full" if height(crops[0]) > TALL - 8 else "fit"
-    words = {"title": 1190, "text": 1190} if layout == "cam_float" else words_at(crops, [reach(b) for _, b in found], layout)
+    words = {"title": 1190, "text": 1190} if layout == "cam_float" else words_at(crops, [b for _, boxes in found for b in boxes], layout)
     return {"layout": layout, "crops": crops, "moves": moves, "faces": len(faces), "lively": lively, "cams": [c for c, _ in cams], "seen": faces} | words
 
 
@@ -549,6 +544,10 @@ def smaller(clip):
     return scale, round(clip["width"] / scale / 2) * 2
 
 
+def closest(clip):
+    return clamp(0.9 * smaller(clip)[0], 1, 1.5)
+
+
 def glance(clip, start, end):
     pictures = np.stack(list(media.frames(clip, start, end, FPS, smaller(clip)[1])))
     return [view(pictures, detect(pictures), "fit")]
@@ -560,7 +559,7 @@ def frame(clip, start, end, want="auto", known=None, lively=None):
     seen, every = detect(pictures), np.arange(len(pictures))
 
     def look(at, known, lively=None):
-        return view(pictures[at[::max(1, len(at) // 32)]], [seen[i] for i in at], want, lambda: furniture(clip["file"], clip["duration"], width), known, lively)
+        return view(pictures[at[::max(1, len(at) // 32)]], [seen[i] for i in at], want, lambda: furniture(clip["file"], clip["duration"], width), known, lively, closest(clip))
     whole = look(every, known, lively)
     cam = next((k for k in known or whole["cams"] if at_home(k, seen).sum() > FPS), None)
     there = appears(pictures, seen, cam) if cam else np.full(len(every), bool(whole["cams"]))

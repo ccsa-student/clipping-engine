@@ -8,6 +8,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 W, H = 1080, 1920
 PICTURES = ".png", ".jpg", ".jpeg", ".webp"
+OUTLINE = {"color": "#000000", "width": 0.06}
 SHARED = Path(__file__).parents[2] / "_shared"
 
 
@@ -150,7 +151,7 @@ def logo(path):
 
 
 def mark(p, text, corner):
-    sprite = logo(text) if is_picture(text) else draw(p | {"mark": p["caption"] | {"size": 44}}, "mark", text)
+    sprite = logo(text) if is_picture(text) else draw(p | {"mark": {"outline": OUTLINE} | p["caption"] | {"size": 52}}, "mark", text)
     (h, w), safe = sprite.shape[:2], p["safe"]
     left = safe["left"] if "left" in corner else W - safe["right"] - w
     top = safe["top"] if "top" in corner else H - safe["bottom"] - h

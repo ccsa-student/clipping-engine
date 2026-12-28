@@ -8,7 +8,8 @@ LIST = "hashtags|mentions|platforms|sources|say|avoid|names|bleep|by_hand"
 
 
 class Page(yaml.SafeDumper):
-    pass
+    def ignore_aliases(self, data):
+        return True
 
 
 Page.add_representer(dict, lambda d, v: d.represent_mapping("tag:yaml.org,2002:map", v, False))

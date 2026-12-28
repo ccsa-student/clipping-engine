@@ -129,7 +129,7 @@ def video(clips, parts, sound, texts, fps, folder, out):
 
 def limited(audio):
     raw = media.ffmpeg("-f", "f32le", "-ar", media.RATE, "-ac", 2, "-i", "-", "-af",
-                       f"aresample=192000,alimiter=limit=0.84:level=disabled:latency=1,aresample={media.RATE}", "-f", "f32le", "-", feed=audio.astype(np.float32).tobytes())
+                       f"aresample=192000,alimiter=limit=0.79:level=disabled:latency=1,aresample={media.RATE}", "-f", "f32le", "-", feed=audio.astype(np.float32).tobytes())
     got = np.frombuffer(raw, np.float32).reshape(-1, 2)[:len(audio)]
     return np.pad(got, ((0, len(audio) - len(got)), (0, 0)))
 

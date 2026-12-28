@@ -81,6 +81,14 @@ def test_a_mark_sits_small_in_its_corner_of_the_safe_area(p, where):
     assert bottom - top < 110
 
 
+@pytest.mark.parametrize("p", PLATFORMS, ids=lambda p: p["file"])
+def test_an_ad_label_can_be_read_on_a_white_wall(p):
+    sprite, (left, top, right, bottom) = look.place(p, "mark", "#ad", "top left")
+    wall = np.full((bottom - top, right - left, 3), 255, np.uint8)
+    look.blend(wall, sprite, (0, 0))
+    assert (wall.max(2) < 60).mean() > 0.1
+
+
 def test_a_logo_file_keeps_its_shape_and_its_see_through_parts(tmp_path):
     logo = np.zeros((300, 900, 4), np.uint8)
     logo[:, 450:] = (0, 0, 255, 255)

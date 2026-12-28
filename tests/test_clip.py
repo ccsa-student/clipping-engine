@@ -138,6 +138,12 @@ def test_text_over_several_lines_survives_being_written_and_read(tmp_path):
     assert clip.read(tmp_path / "posts.yaml", typed=True) == [{"text": "First: line\n\nsecond #one", "cover": {"at": None, "title": ""}}]
 
 
+def test_equal_values_are_written_out_each_time(tmp_path):
+    clip.write(tmp_path / "posts.yaml", [clip.post.BLANK | {"video": v} for v in ("clip-1", "clip-2")])
+    text = (tmp_path / "posts.yaml").read_text("utf-8")
+    assert "&" not in text and "*" not in text and text.count("hashtags: []") == 2
+
+
 def test_a_file_that_cannot_be_read_is_named_with_the_line(tmp_path):
     (tmp_path / "picks.yaml").write_text("picks:\n- clip: a.mp4\n   start: 1\n", "utf-8")
     with pytest.raises(SystemExit, match="(?s)picks.yaml.*line 3"):

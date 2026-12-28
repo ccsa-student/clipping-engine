@@ -10,7 +10,7 @@ The program looks at each shot and chooses. To overrule it, write a name from th
 | `full` | one crop, as tall as the original | one speaker, people sitting close together, action with no face in it |
 | `stack` | a panel per person, in the order they sit | two or three people too far apart for one crop |
 | `cam_top` | webcam across the top, the rest below | a webcam over a game, or over slides that need most of the height |
-| `cam_under` | the screen above, whole and readable, the speaker below | a webcam over slides or code that leave the speaker 800 px or more |
+| `cam_under` | the screen above, whole and readable, the speaker below | a webcam over slides, code or a game that hardly moves, if that leaves the speaker 800 px or more |
 | `cam_float` | the game fills the frame, the webcam is a circle over it | a round webcam over a game |
 | `fit` | the whole picture at full width, words above and below it | small text and nobody on camera |
 | `as_is` | nothing is cropped away | clips that are tall already |
