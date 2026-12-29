@@ -25,8 +25,11 @@ One target was added by the owner during pass 3: about 90% of words landing clos
 - White Shorts text on a pale wall is hard to read. That is how the app's own default looks.
 - A cut or a dissolve in the original can leave half a second of something else at the start of a moment.
 - One quick word on its own can flash by in a fifth of a second.
-- The longest clip tried was 13 minutes. Choosing from the transcript of a three-hour one takes the program about ten seconds, but listening to and framing one is untested.
-- Nobody has looked at the results inside the apps, imported a cut list into Premiere or Resolve, or run this on a Mac. The way HDR clips are read there was tried on Linux only.
+- The longest clip taken all the way was 13 minutes. For three hours, choosing takes about ten seconds and the sound fits into memory, but nobody has waited for all of it to be heard and framed.
+- On Windows and a Mac only a short made-up clip has gone all the way through, on computers without a graphics card.
+- Nobody has looked at the results inside the apps or imported a cut list into Premiere or Resolve. How those place a clip whose rate is not the timeline's is not known.
+- Where the apps' buttons sit is measured by others, and they disagree by up to 100 px. A screenshot from a phone would settle it.
+- The NVIDIA library was loaded on Linux, but on a computer without a card.
 - Somebody who turns right away from the camera is not seen as a face, so for a second or two they can sit at the edge of the crop.
 - Languages written without spaces, such as Japanese, Chinese and Thai, come out as one endless word, so they get no usable captions.
 - The program hears loudness and wording. It does not get a joke. [02_pick](../stages/02_pick/CONTEXT.md) is where somebody who does should look.
@@ -175,3 +178,20 @@ The choosing was tried on the transcripts of three public podcasts of about an h
 | an agent, new instructions | 22 | 4 of 6 |
 
 So letting an agent read is what matters most. The new instructions are ahead by little, on few episodes, with judges that are the same kind of thing as the agent. The program had less to go on than usual, because a transcript has no loudness. Three lines of the table came out of this trial, the ones on doubled captions, ending on a question and "just make it", and so did some wording in 02_pick. The trial was not run again with them.
+
+### Pass 12 - what the review had left for later
+
+| Off | Now | Line |
+|---|---|---|
+| one Reels caption in five and one TikTok caption in sixteen ran under the app's buttons, counted on 1,650 captions from three podcasts | none does, and titles and marks that sit low keep clear too. More captions take two lines for it, 60% instead of 15% in Reels | 12 |
+| the cut list ignored a camera's own timecode, counted every clip at the video's rate, and had frame numbers above 29 at 50 and 60 fps | it starts from the camera's timecode, says where numbers are skipped, and stays at 30 or below | 20 |
+| a cut list cannot say at which rate each clip runs | `premiere.otio` and `resolve.otio` do | 20 |
+| after a clip was moved, the cut list still named its old place | it is written again on every run that finds the clips | 20 |
+| listening to one hour took 4.6 GB of memory, three hours about 10 | 1.4 GB for either. The sound is heard in stretches of ten minutes that meet in a pause | 21 |
+| on Linux an NVIDIA card was never used, though its library had been installed | the library is found | 21 |
+| a speech model that could not be downloaded or started, half an install, a missing ffmpeg, a brief in an old encoding, or anything unexpected ended in a page of code | one sentence, and the rest in `error.txt` in the run's folder | 22 |
+| a failed check still counted as a success for whatever had started the program | exit code 1 | 17 |
+| the tests only ran where somebody ran them | GitHub runs them on Linux, Windows and a Mac after every push, and takes a spoken clip all the way through on each, by `make-clips.cmd` on Windows | 21 |
+| the code was public, but nobody was allowed to use it | it is under the MIT licence | - |
+
+Hearing in stretches was compared on four and a half minutes of read English with a known text. In one piece 7.5% of the words were wrong, in stretches of 45 seconds 6.9%, so the joins cost nothing. The timeline files were read back with the OpenTimelineIO library, and the timecodes agreed with it on 100,000 numbers.

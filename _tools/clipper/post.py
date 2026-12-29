@@ -1,8 +1,10 @@
+import json
 import re
 
 BRAND = {"handle": "", "mark": "", "mark_at": "top left", "closing": "", "bleep": [], "names": [], "hashtags": []}
 BRIEF = {"campaign": "", "link": "", "platforms": ["tiktok", "reels", "shorts"], "seconds": [], "sources": [], "hashtags": [], "mentions": [],
          "say": [], "disclosure": "", "watermark": "", "watermark_at": "top right", "avoid": [], "per_1000_views": 0, "payout": [], "by_hand": []}
+CAMERAS = *(whole * 1000 / 1001 for whole in (24, 30, 48, 60, 120, 240)), 24, 25, 30, 48, 50, 60, 100, 120, 240
 BLANK = {"video": "", "moment": "", "title": "", "text": "", "hashtags": [], "cover": {"at": None, "title": ""}}
 
 
@@ -15,19 +17,79 @@ def srt(lines, fps):
     return "\n".join(f"{i}\n{stamp(l['from'] / fps)} --> {stamp(l['to'] / fps)}\n{l['text']}\n" for i, l in enumerate(lines, 1))
 
 
-def drift(fps):
-    return 1000 / 1001 if abs(fps - round(fps) * 1000 / 1001) < 0.01 else 1
+def counted(clip):
+    return min(CAMERAS, key=lambda rate: abs(rate - clip["fps"]))
+
+
+def first(timecode, rate):
+    if not timecode:
+        return 0
+    whole, (h, m, s, f) = round(rate), map(int, re.split("[:;]", timecode))
+    minutes = h * 60 + m
+    return (minutes * 60 + s) * whole + f - (whole // 15 * (minutes - minutes // 10) if ";" in timecode else 0)
+
+
+def label(frame, rate, skips=False):
+    whole = round(rate)
+    if skips:
+        skipped = whole // 15
+        minute = whole * 60 - skipped
+        tens, rest = divmod(frame, minute * 10 + skipped)
+        frame += skipped * (9 * tens + max(rest - skipped, 0) // minute)
+    s, f = divmod(frame, whole)
+    return f"{s // 3600 % 24:02}:{s // 60 % 60:02}:{s % 60:02}{';' if skips else ':'}{f:02}"
 
 
 def edl(name, parts, fps, clips):
-    def at(frame):
-        s = frame // fps
-        return f"{s // 3600:02}:{s // 60 % 60:02}:{s % 60:02}:{frame % fps:02}"
-    lines = [f"TITLE: {name}", "FCM: NON-DROP FRAME", ""]
+    rate, skipping = fps // 2 if fps > 30 else fps, False
+    lines = [f"TITLE: {name} {rate} fps", "FCM: NON-DROP FRAME", ""]
     for i, p in enumerate(parts, 1):
-        source, long = round(p["from"] * fps * drift(clips[p["clip"]]["fps"])), p["frames"]
-        lines += [f"{i:03}  AX       AA/V  C        {at(source)} {at(source + long)} {at(p['at'])} {at(p['at'] + long)}", f"* FROM CLIP NAME: {p['clip']}"]
+        clip = clips[p["clip"]]
+        own, timecode = counted(clip), clip.get("timecode", "")
+        skips = ";" in timecode and rate == 30
+        source = round((first(timecode, own) + p["from"] * own) * rate / (own if ";" in timecode and not skips else round(own)))
+        begin, end = (round(at * rate / fps) for at in (p["at"], p["at"] + p["frames"]))
+        if begin == end:
+            continue
+        if skips != skipping:
+            lines.append("FCM: DROP FRAME" if skips else "FCM: NON-DROP FRAME")
+            skipping = skips
+        lines += [f"{i:03}  AX       AA/V  C        {label(source, rate, skips)} {label(source + end - begin, rate, skips)} {label(begin, rate)} {label(end, rate)}",
+                  f"* FROM CLIP NAME: {p['clip']}"]
     return "\n".join(lines) + "\n"
+
+
+def kind(schema, **fields):
+    return {"OTIO_SCHEMA": schema} | fields
+
+
+def otio(name, parts, fps, clips, link):
+    def span(start, long, rate):
+        return kind("TimeRange.1", start_time=kind("RationalTime.1", value=start, rate=rate), duration=kind("RationalTime.1", value=long, rate=rate))
+
+    def track(name, sort, cuts):
+        return kind("Track.1", name=name, kind=sort, children=cuts, source_range=None, enabled=True, effects=[], markers=[], metadata={})
+
+    def cut(p, long):
+        clip, common = clips[p["clip"]], {"enabled": True, "effects": [], "markers": [], "metadata": {}}
+        rate = counted(clip)
+        begin = first(clip.get("timecode"), rate)
+        media = kind("ExternalReference.1", name=p["clip"], target_url=link(clip["file"]), available_range=span(begin, round(clip["duration"] * rate), rate),
+                     available_image_bounds=None, metadata={})
+        shown = kind("Clip.2", name=p["clip"], source_range=span(begin + round(p["from"] * rate), long, rate), media_references={"DEFAULT_MEDIA": media},
+                     active_media_reference_key="DEFAULT_MEDIA", **common)
+        return shown, shown if clip["sound"] else kind("Gap.1", name="", source_range=span(0, long, rate), **common)
+
+    cuts, placed = [], 0
+    for p in parts:
+        rate = counted(clips[p["clip"]])
+        if long := round(((p["at"] + p["frames"]) / fps - placed) * rate):
+            cuts.append(cut(p, long))
+            placed += long / rate
+    picture, sound = map(list, zip(*cuts))
+    stack = kind("Stack.1", name="", children=[track("Video 1", "Video", picture), track("Audio 1", "Audio", sound)], source_range=None, enabled=True, effects=[], markers=[], metadata={})
+    begin = kind("RationalTime.1", value=3600 * fps, rate=fps)
+    return json.dumps(kind("Timeline.1", name=name, global_start_time=begin, tracks=stack, metadata={}), ensure_ascii=False, indent=1)
 
 
 def trim(text, most):

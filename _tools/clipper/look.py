@@ -11,6 +11,7 @@ W, H = 1080, 1920
 PICTURES = ".png", ".jpg", ".jpeg", ".webp"
 CORNERS = "top left", "top right", "bottom left", "bottom right"
 OUTLINE = {"color": "#000000", "width": 0.06}
+NEAR = 300
 SHARED = Path(__file__).parents[2] / "_shared"
 
 
@@ -67,6 +68,10 @@ def split(words, fits, length):
         if total < np.inf:
             return [" ".join(words[a:b]) for a, b in zip((0, *ends), ends)]
     return words
+
+
+def beside(p):
+    return p | {"safe": p["safe"] | {"right": max(p["safe"]["right"], p["buttons"]["right"])}}
 
 
 def room(p, kind):
@@ -158,6 +163,7 @@ def corner(typed):
 
 
 def mark(p, text, corner):
+    p = beside(p) if "bottom" in corner else p
     sprite = logo(text) if is_picture(text) else draw(p | {"mark": {"outline": OUTLINE} | p["caption"] | {"size": 52}}, "mark", text)
     (h, w), safe = sprite.shape[:2], p["safe"]
     left = safe["left"] if "left" in corner else W - safe["right"] - w
@@ -168,6 +174,7 @@ def mark(p, text, corner):
 def place(p, kind, text, y):
     if kind == "mark":
         return mark(p, text, y)
+    p = beside(p) if kind == "caption" or y > p["buttons"]["from"] - NEAR else p
     sprite = draw(p, kind, text)
     h, w = sprite.shape[:2]
     left = (W - w) // 2

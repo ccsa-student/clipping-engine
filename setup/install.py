@@ -16,6 +16,9 @@ if not shutil.which("ffmpeg"):
     raise SystemExit("ffmpeg is missing. Install it with `winget install Gyan.FFmpeg` or `brew install ffmpeg`, then open a new window.")
 venv.create(HOME, with_pip=True, clear=True)
 for name in ["requirements.txt"] + ["requirements-nvidia.txt"] * bool(shutil.which("nvidia-smi")):
-    subprocess.run([PYTHON, "-m", "pip", "install", "-r", HERE / name], check=True)
+    try:
+        subprocess.run([PYTHON, "-m", "pip", "install", "-r", HERE / name], check=True)
+    except subprocess.CalledProcessError:
+        raise SystemExit("The packages could not be installed. The reason is above. Check the connection and the space on the disk, then run this again.")
 (HOME / "ready").touch()
 print("Ready. The first run also downloads the speech model.")

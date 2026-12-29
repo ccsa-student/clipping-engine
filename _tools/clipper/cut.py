@@ -5,7 +5,7 @@ from fnmatch import fnmatch
 
 import numpy as np
 
-from .look import split, wrap
+from .look import beside, split, wrap
 from .pick import pieces
 from .watch import Word
 
@@ -107,7 +107,7 @@ def runs(words):
 
 def phrases(words, p=None):
     def fits(line):
-        return len(line) <= PHRASE and not (p and len(wrap(p, "caption", line)) > 2)
+        return len(line) <= PHRASE and not (p and len(wrap(beside(p), "caption", line)) > 2)
 
     def at_commas(run):
         inner = [i for i in range(2, len(run) - 1) if run[i - 1].text[-1] in ",;:"]

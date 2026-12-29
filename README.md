@@ -14,7 +14,7 @@ The first time, it installs what it needs, speech model included: about 3 GB wit
 
 If a file name has `&` or `%` in it, drop its folder instead.
 
-On a Mac or Linux: `python3.14 setup/install.py` once, then `python3 _tools/clip.py my-clips --open`. It runs on Linux. On a Mac nobody has tried it.
+On a Mac or Linux: `python3.14 setup/install.py` once, then `python3 _tools/clip.py my-clips --open`. Every change is tried on Windows, Linux and a Mac with a short spoken clip. On a Mac nobody has used it for real clips yet.
 
 ## What you get
 
@@ -25,7 +25,7 @@ For every video, in `runs/`:
 - a cover for each app that survives the crop of the profile page
 - post text for each app, within its limits
 - a review page that draws each app's buttons over the video
-- a cut list that opens in Premiere and Resolve
+- a cut list for Premiere, one for Resolve and one for older versions, to go on editing there
 
 ## Change what it chose
 
@@ -64,6 +64,6 @@ If you pressed a key at the good parts while recording, or viewers made clips on
 
 If a recording has several sound tracks, the first is used. Languages written without spaces, such as Japanese, Chinese and Thai, do not get usable captions yet.
 
-Typefaces are bundled under the SIL Open Font License and the face detector under MIT, with their licences next to them. The real Instagram typeface is not open, so a close stand-in is used.
+The program is under the [MIT licence](LICENSE): use it, change it and pass it on, as long as that file stays with it. The typefaces and the face detector belong to others. They are bundled under the SIL Open Font License and MIT, with their licences next to them. The real Instagram typeface is not open, so a close stand-in is used.
 
-To work on the program itself: [_meta/plan.md](_meta/plan.md) is what it should do, [_meta/passes.md](_meta/passes.md) what was fixed and what is still rough. For the tests, install `pytest` into `~/.clipping-engine/venv` and run `python -m pytest` with it.
+To work on the program itself: [_meta/plan.md](_meta/plan.md) is what it should do, [_meta/passes.md](_meta/passes.md) what was fixed and what is still rough. For the tests, install `pytest` into `~/.clipping-engine/venv` and run `python -m pytest` with it. GitHub runs them on Linux, Windows and a Mac after every push.

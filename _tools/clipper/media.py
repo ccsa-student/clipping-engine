@@ -1,6 +1,7 @@
 import json
 import re
 import subprocess
+import tempfile
 from functools import cache
 from pathlib import Path
 
@@ -60,6 +61,11 @@ def chapters(path):
     return [[round(float(c["start_time"]), 2), c.get("tags", {}).get("title") or "no name"] for c in found]
 
 
+def timecode(path):
+    found = re.search(r"\d\d:\d\d:\d\d[:;]\d\d+", ask(path, "-show_entries", "stream_tags=timecode:format_tags=timecode", "-of", "csv=p=0"))
+    return found[0] if found else ""
+
+
 def lengths(path):
     return [float(ask(path, "-select_streams", kind, "-show_entries", "stream=duration", "-of", "csv=p=0")) for kind in "va"]
 
@@ -107,6 +113,17 @@ def sound(clip, start, length, rate=RATE, channels=2):
     raw = ffmpeg("-ss", start, "-t", length, "-i", clip["file"], "-vn", "-af", "aresample=async=1:first_pts=0", "-ac", channels, "-ar", rate, "-f", "f32le", "-")
     got = np.frombuffer(raw, np.float32).reshape(-1, channels)[:want]
     return np.pad(got, ((0, want - len(got)), (0, 0)))
+
+
+def blocks(clip, seconds, rate):
+    asked = ["ffmpeg", "-v", "error", "-t", str(clip["duration"]), "-i", clip["file"], "-vn", "-af", "aresample=async=1:first_pts=0",
+             "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"]
+    with tempfile.TemporaryFile() as said, subprocess.Popen(asked, stdout=subprocess.PIPE, stderr=said) as p:
+        while raw := p.stdout.read(seconds * rate * 4):
+            yield np.frombuffer(raw, np.float32)
+        if p.wait():
+            said.seek(0)
+            raise RuntimeError(said.read().decode(errors="replace").strip()[-800:])
 
 
 def loudness(audio):

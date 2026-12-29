@@ -7,7 +7,7 @@ Listen to the clips, pick the moments, fit them to a phone, render one version p
 | `01_watch` | hear every word | a transcript per clip |
 | `02_pick` | choose the moments and their order | `picks.yaml` |
 | `03_frame` | fit each moment to a phone | `frames.yaml`, `storyboard.jpg` |
-| `04_render` | make one version per app | the videos, subtitles, a cut list |
+| `04_render` | make one version per app | the videos, subtitles, cut lists |
 | `05_post` | get them ready to post | covers, `posts.yaml`, `check.md`, `review.html` |
 
 A run has one of two shapes. **reel**: the best moments of all clips in one video. **clips**: each of the best moments as its own video, which is what paid clipping campaigns ask for.

@@ -88,7 +88,8 @@ if (run.by_hand.length) document.querySelector("#hand").append(make("p", {}, "Fo
 document.querySelector("main").append(...run.videos.map(v => make("section", {}, make("h2", {}, `${v.name}, ${v.seconds} s`),
   make("div", { className: "row" }, ...v.posts.map(p => post(v, p))),
   make("p", {}, make("a", { href: `../04_render/${v.name}/clean.mp4`, download: "" }, "Video without text"), " · ", make("a", { href: `../04_render/${v.name}/captions.srt`, download: "" }, "Subtitles"), " · ",
-    make("a", { href: `../04_render/${v.name}/cutlist.edl`, download: "" }, "Cut list for Premiere or Resolve")),
+    "Cut list for ", ...[["premiere.otio", "Premiere"], ["resolve.otio", "Resolve"], ["cutlist.edl", "older versions"]].flatMap(([file, name], i) =>
+      [i ? ", " : "", make("a", { href: `../04_render/${v.name}/${file}`, download: "" }, name)])),
   table(v), make("details", {}, make("summary", {}, "What was checked"), make("ul", {}, ...v.checks.map(c => make("li", { className: c[0] ? "" : "bad" }, c[1])))))))
 document.querySelector("#ui").onchange = e => {
   document.body.classList.toggle("plain", !e.target.checked)

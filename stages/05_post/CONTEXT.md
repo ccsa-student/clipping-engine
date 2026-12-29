@@ -14,7 +14,7 @@ Do NOT load: the transcripts, `frames.yaml`, `_shared/platforms/`.
 1. Run `python _tools/clip.py runs/{run}`.
 2. Write `text` and `title` in `posts.yaml`. Blank means the video's opening line, which is rarely the best one. The first line is all people see before "more", so say what they get, in the person's own voice.
 3. Choose the `cover`: the second to use, and the words on it. Blank means the sharpest of the first ten seconds.
-4. Run step 1 again. If `check.md` starts with `fail`, fix what it names at the stage it belongs to.
+4. Run step 1 again. If `check.md` starts with `fail`, the program ends with exit code 1 too. Fix what it names at the stage it belongs to.
 5. Give the person `review.html`. Never post, submit to a campaign or sign in for them.
 
 ## Outputs

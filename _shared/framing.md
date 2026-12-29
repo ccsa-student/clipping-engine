@@ -23,7 +23,7 @@ The program looks at each shot and chooses. To overrule it, write a name from th
 - A clip played inside a stream is framed by itself, without the webcam.
 - Eyes sit a little above the middle of their panel.
 - A crop stays still until the person leaves it for more than a moment.
-- Words sit on the line between two panels, or below the chin. Never on a face.
+- Words sit on the line between two panels, or below the chin. Never on a face, and never under the app's buttons.
 
 ## Moving a crop by hand
 

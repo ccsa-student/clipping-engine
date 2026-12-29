@@ -44,3 +44,12 @@ def test_what_an_install_with_another_python_left_behind_is_cleared(install, tmp
     left.touch()
     install(3, 14, 10)
     assert not left.exists()
+
+
+def test_packages_that_cannot_be_installed_are_said_in_a_sentence(install, tmp_path, monkeypatch):
+    def fails(*asked, **more):
+        raise subprocess.CalledProcessError(1, asked)
+    monkeypatch.setattr(subprocess, "run", fails)
+    with pytest.raises(SystemExit, match="could not be installed"):
+        install(3, 13, 5)
+    assert not (tmp_path / ".clipping-engine" / "venv" / "ready").exists()
