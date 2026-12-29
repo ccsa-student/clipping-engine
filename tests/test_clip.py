@@ -94,6 +94,11 @@ def test_a_moment_added_by_hand_needs_only_its_clip_and_times(run, picks):
     assert [(p["start"], p["says"], p["title"], p["layout"]) for p in clip.picked(run)] == [(3.6, "Now look at", "", "auto")]
 
 
+def test_a_note_behind_a_time_is_not_part_of_it(run, picks):
+    picks("start: 0:03.6 # after the question\n  end: 4.9 # here")
+    assert clip.picked(run)[0]["says"] == "Now look at"
+
+
 def test_a_moment_that_ends_after_its_clip_ends_with_it(run, picks):
     picks("start: 10\n  end: 20")
     assert clip.picked(run)[0]["end"] == pytest.approx(12, abs=0.05)
@@ -109,6 +114,50 @@ def test_a_moment_that_cannot_be_is_named(line, told, run, picks):
     picks(line)
     with pytest.raises(SystemExit, match=told):
         clip.picked(run)
+
+
+def test_a_moment_can_be_given_by_its_first_and_last_words(run, picks):
+    picks("start: now look at\n  end: Second part")
+    p, = clip.picked(run)
+    assert p["says"] == "Now look at the second part," and (p["start"], p["end"]) == (3.69, 6.09)
+
+
+def test_a_moment_can_start_at_a_time_and_end_on_words(run, picks):
+    picks("start: 0:03.6\n  end: the")
+    assert clip.picked(run)[0]["says"] == "Now look at the"
+
+
+@pytest.mark.parametrize("line, told", [
+    ("start: it\n  end: 8", "it is said at 0:02, 0:06 in talk.mp4"),
+    ("start: now look at\n  end: Did you know", "talk.mp4 from now look at to Did you know"),
+    ("start: never said\n  end: 8", "talk.mp4 from never said to 8"),
+])
+def test_words_that_do_not_name_one_place_are_told(line, told, run, picks):
+    picks(line)
+    with pytest.raises(SystemExit, match=told):
+        clip.picked(run)
+
+
+def test_the_choice_is_printed_with_its_lengths_and_what_the_brief_asks(run, picks, capsys):
+    picks("start: 0.4\n  end: 2.9", "start: now look at\n  end: better than that")
+    clip.chosen(run)
+    told = capsys.readouterr().out
+    assert "1. 2.5 s, 4 to 11 is usual  talk.mp4 0:00  Did you know this actually works?\n" in told and "2. 5.4 s  talk.mp4 0:03  Now look at the second part, because it is even better than that.\n" in told
+    assert "7.9 s in all, the brief asks for 5 to 20" in told
+
+
+def test_the_choice_is_printed_with_its_titles(run, picks, capsys):
+    picks('start: 0.4\n  end: 2.9\n  title: "It works: really"')
+    clip.chosen(run)
+    assert "talk.mp4 0:00  [It works: really]  Did you know" in capsys.readouterr().out
+
+
+def test_a_moment_much_longer_than_its_shape_wants_is_named(run, picks, monkeypatch, capsys):
+    picks("start: 0.4\n  end: 2.9", "start: now look at\n  end: better than that")
+    monkeypatch.setitem(clip.pick.guide(), "reel", clip.pick.guide()["reel"] | {"moment": [2, 4]})
+    clip.chosen(run)
+    told = capsys.readouterr().out
+    assert "1. 2.5 s  talk.mp4" in told and "2. 5.4 s, 2 to 4 is usual  talk.mp4" in told
 
 
 def test_no_moments_left_is_said_plainly(run, picks):
@@ -173,6 +222,103 @@ campaign: Caleb: spring
         clip.brief(tmp_path)
 
 
+def test_a_brief_is_read_whole_whatever_is_in_its_link_and_however_its_settings_are_spelled(tmp_path):
+    (tmp_path / "brief.md").write_text("""---
+link: https://example.com/spring---caleb
+Disclosure: #ad
+HASHTAGS: Asked
+Per 1000 views: 0,50
+seconds: 0:15 to 1:00
+payout: $5 to $1,000
+---
+Text below, with --- in it. Unknown: words
+""", "utf-8")
+    told = clip.brief(tmp_path)
+    assert told["link"] == "https://example.com/spring---caleb" and told["disclosure"] == "#ad" and told["hashtags"] == ["Asked"]
+    assert told["per_1000_views"] == 0.5 and told["seconds"] == [15, 60] and told["payout"] == [5, 1000]
+
+
+def test_a_list_in_a_brief_may_have_a_line_for_each_and_hold_any_word(tmp_path):
+    (tmp_path / "brief.md").write_text("""---
+avoid:
+  - no
+  - 2027
+  -
+  - damn # and what comes from it
+hashtags:
+  - Asked
+  - #podcast
+mentions:
+- @caleb
+by_hand:
+  - Put #ad first: always,
+    even in a reply
+  - "Read: it"
+say: [no, 9.90]
+---
+""", "utf-8")
+    told = clip.brief(tmp_path)
+    assert told["avoid"] == ["no", "2027", "damn"] and told["hashtags"] == ["Asked", "#podcast"] and told["mentions"] == ["@caleb"]
+    assert told["by_hand"] == ["Put #ad first: always, even in a reply", "Read: it"] and told["say"] == ["no", "9.90"]
+
+
+def test_a_list_in_a_brief_may_stand_on_the_next_line_or_behind_a_quoted_name(tmp_path):
+    (tmp_path / "brief.md").write_text("---\navoid:\n  damn, hell\n\"hashtags\": podcast\n---\n", "utf-8")
+    told = clip.brief(tmp_path)
+    assert told["avoid"] == ["damn", "hell"] and told["hashtags"] == ["podcast"]
+
+
+def test_a_list_that_was_left_blank_does_not_take_the_next_entry(tmp_path):
+    (tmp_path / "posts.yaml").write_text("- video: clip-1\n  hashtags:\n- video: clip-2\n  hashtags:\n  - #two\n  text: x\n", "utf-8")
+    assert clip.read(tmp_path / "posts.yaml", typed=True) == [{"video": "clip-1", "hashtags": None}, {"video": "clip-2", "hashtags": ["#two"], "text": "x"}]
+
+
+@pytest.mark.parametrize("text", ["# My campaign\n\n---\ncampaign: Test\n---\nmore\n", "---\ncampaign: Test\n", "```yaml\n---\ncampaign: Test\n---\n```\n", "---\r\ncampaign: Test\r\n---\r\n"])
+def test_the_settings_are_found_whatever_stands_around_them(text, tmp_path):
+    (tmp_path / "brief.md").write_bytes(text.encode())
+    assert clip.brief(tmp_path)["campaign"] == "Test"
+
+
+def test_a_mistake_in_a_brief_is_named_with_its_line(tmp_path):
+    (tmp_path / "brief.md").write_text("# Mine\n---\ncampaign: Test\npayout: [5, 6\n---\n", "utf-8")
+    with pytest.raises(SystemExit, match="(?s)brief.md.*line 4"):
+        clip.brief(tmp_path)
+
+
+@pytest.mark.parametrize("typed, kept", [("Top Right", "top right"), ("bottom-left", "bottom left")])
+def test_a_corner_is_read_however_it_is_written(typed, kept, tmp_path):
+    (tmp_path / "brief.md").write_text(f"---\nwatermark_at: {typed}\n---\n", "utf-8")
+    assert clip.brief(tmp_path)["watermark_at"] == kept
+
+
+@pytest.mark.parametrize("typed, kept", [("15-60", [15, 60]), ("max 60", [1, 60]), ("30s", [1, 30]), ("[7, 60]", [7, 60]), ("between 15 and 45 seconds", [15, 45])])
+def test_the_length_is_read_however_it_is_written(typed, kept, tmp_path):
+    (tmp_path / "brief.md").write_text(f"---\nseconds: {typed}\n---\n", "utf-8")
+    assert clip.brief(tmp_path)["seconds"] == kept
+
+
+WRONG = [("---\ndisclosuer: '#ad'\n---\n", "brief.md: disclosuer is not one of campaign"), ("disclosure: '#ad'\n", "brief.md has no settings.*---"),
+         ("---\npaid\n---\n", "brief.md has no settings.*---"),
+         *((f"---\nseconds: {s}\n---\n", "brief.md: seconds is") for s in ("60 to 7", "at least 30", "30s+", "up to 1 minute", "one minute", "over 60")),
+         ("---\nwatermark_at: upper right\n---\n", "brief.md: watermark_at is upper right.*top left"), ("---\nhashtags: [Asked]\nhashtags: []\n---\n", "brief.md: hashtags is in it twice"),
+         (None, "brief.md is not there")]
+
+
+@pytest.mark.parametrize("text, told", WRONG)
+def test_a_brief_that_cannot_be_followed_is_refused_and_leaves_no_run_behind(text, told, run, tmp_path, monkeypatch):
+    monkeypatch.setattr(clip, "RUNS", tmp_path / "runs")
+    if text:
+        (tmp_path / "brief.md").write_text(text, "utf-8")
+    with pytest.raises(SystemExit, match=told):
+        clip.start([Path(clip.read(run / "run.yaml")["clips"][0])], "reel", tmp_path / "brief.md")
+    assert not (tmp_path / "runs").exists()
+
+
+def test_what_a_run_is_held_to_is_told_the_way_it_was_understood(tmp_path):
+    (tmp_path / "brief.md").write_text("---\nseconds: up to 30\nhashtags: [Asked, this]\ndisclosure: '#ad'\nper_1000_views: 1.5\nby_hand: [Read it]\n---\n", "utf-8")
+    assert clip.understood(clip.brief(tmp_path)) == ["seconds: 1, 30", "hashtags: Asked, this", "disclosure: #ad", "per_1000_views: 1.5"]
+
+
 def test_text_stays_with_its_moment_when_moments_are_removed_or_moved(tmp_path):
     first, second, third = ([{"clip": "a.mp4", "start": s + 0.5, "says_for": [s, s + 5]}] for s in (1, 20, 40))
     note = tmp_path / "posts.yaml"
@@ -191,6 +337,12 @@ def test_a_reel_keeps_its_text_whatever_comes_first(tmp_path):
     entries[0]["text"] = "mine"
     clip.write(tmp_path / "posts.yaml", entries)
     assert clip.entries(tmp_path / "posts.yaml", [("reel", [second])])[0]["text"] == "mine"
+
+
+def test_signals_beside_a_clip_steer_the_choice(two, tmp_path):
+    (two / "02_pick" / "picks.yaml").unlink()
+    (tmp_path / "b.signals.csv").write_text("time,end,source\n1,3,twitch\n", "utf-8")
+    assert [(p["clip"], "marked by twitch" in p["why"]) for p in clip.picked(two)] == [("b.mp4", True), ("a.mp4", False)]
 
 
 def test_files_without_a_picture_are_left_out_and_long_names_are_cut(run, tmp_path, monkeypatch, capsys):
@@ -215,6 +367,51 @@ def test_a_clip_that_was_exported_again_is_listened_to_again(run, tmp_path, monk
     assert len(heard) == 1
     media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=5", talk)
     assert clip.watched(made)["talk.mp4"]["width"] == 640 and len(heard) == 2
+
+
+@pytest.fixture
+def two(tmp_path, monkeypatch):
+    monkeypatch.setattr(clip, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(clip.watch, "watch", lambda file, names: media.probe(file) | {"words": [], "level": [-20] * 80, "motion": [], "language": "en"})
+    for name in ("a.mp4", "b.mp4"):
+        media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=4", tmp_path / name)
+    made = clip.start([tmp_path / "a.mp4", tmp_path / "b.mp4"], "clips")
+    clip.write(made / "02_pick" / "picks.yaml", {"picks": [{"clip": name, "start": 0, "end": 3} for name in ("a.mp4", "b.mp4")]})
+    clip.framed(made)
+    note = made / "03_frame" / "frames.yaml"
+    by_hand = clip.read(note)
+    for f in by_hand:
+        f["shots"][0]["crops"][0][0] = 11
+    clip.write(note, by_hand)
+    return made
+
+
+def lefts(made):
+    return [shots[0]["crops"][0][0] for shots in clip.framed(made)]
+
+
+def test_a_clip_that_was_exported_again_is_framed_again_and_the_others_keep_their_crops(two, tmp_path):
+    assert lefts(two) == [11, 11]
+    media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=4", tmp_path / "b.mp4")
+    a, b = lefts(two)
+    assert a == 11 and b != 11
+
+
+def test_listening_again_to_a_clip_that_did_not_change_keeps_its_crops(two):
+    for file in (two / "01_watch").iterdir():
+        file.unlink()
+    assert lefts(two) == [11, 11]
+
+
+def test_crops_from_before_clips_were_remembered_are_kept_until_their_clip_changes(two, tmp_path):
+    note = two / "03_frame" / "frames.yaml"
+    old = [{"pick": f["pick"], "shots": f["shots"]} for f in clip.read(note)]
+    clip.write(note, old)
+    assert lefts(two) == [11, 11]
+    clip.write(note, old)
+    media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=4", tmp_path / "b.mp4")
+    a, b = lefts(two)
+    assert a == 11 and b != 11
 
 
 def test_a_moved_clip_is_found_at_its_new_place_and_not_needed_for_the_text(run, picks):

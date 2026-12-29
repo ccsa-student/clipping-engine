@@ -132,4 +132,4 @@ def watch(path, names=()):
     level = levels(audio)
     words = [w._replace(start=round(w.start, 2), end=round(w.end, 2), sure=round(w.sure, 2)) for w in (settled(w, level) for w in whole_words(parts))]
     quiet = sum(w.end - w.start for w in words) < 0.15 * clip["duration"]
-    return clip | {"language": language, "words": words, "level": level, "motion": motion(clip) if quiet else []}
+    return clip | {"language": language, "words": words, "level": level, "motion": motion(clip) if quiet else [], "chapters": media.chapters(path)}

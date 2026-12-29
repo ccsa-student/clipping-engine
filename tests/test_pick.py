@@ -117,3 +117,77 @@ def test_speech_without_sentences_is_cut_between_words():
     words = talk("word " * 300)
     best = pick.moments([clip(words, 91, loud=[(40.1, 40.7, -8)])], 45, (4, 11))["picks"][0]
     assert best["says"] and not any(w.start < t < w.end for w in words for t in (best["start"], best["end"]))
+
+
+def why(words, length, loud=()):
+    return pick.moments([clip(words, length, loud=loud)], 3, (1, 2))["picks"][0]["why"]
+
+
+def test_the_next_sentence_is_not_a_reaction_and_a_laugh_is():
+    words = talk("Nobody ever saw it. <0.2> The day after that one we went on and on for a while")
+    assert "gets a reaction" not in why(words, 8)
+    laughed = talk("Nobody ever saw it. <1.6> The day after that one we went on and on for a while")
+    assert "gets a reaction" in why(laughed, 9, loud=[(1.3, 2.7, -18)])
+
+
+def test_a_reel_opens_on_the_moment_with_the_best_first_line():
+    late = "We went to the shop on that day. You never guess the biggest mistake: 90 dollars, why?"
+    early = "Why does nobody ever tell you this? We went to the shop on that day and came back."
+    words = talk(f"{late} <2> {early}")
+    first = pick.moments([clip(words, words[-1].end + 1)], 12, (4, 5.5))["picks"][0]
+    assert first["says"].startswith("Why does nobody")
+
+
+def test_every_word_in_the_guide_is_read_as_a_word():
+    guide = pick.guide()
+    assert all(isinstance(w, str) for w in [*guide["leaning"], *guide["housekeeping"], *(c for _, *cues in guide["openings"].values() for c in cues)])
+    assert pick.hook("No we did that".split())[0] < pick.hook("There we did that".split())[0]
+
+
+def test_a_long_silent_clip_gives_as_many_moments_as_asked_when_one_part_is_loudest():
+    c = clip([], 1200, loud=[(100, 140, -8), *((s, s + 2, -20) for s in range(200, 1200, 100))])
+    assert len(pick.moments([c], 45, (4, 11), 6)["picks"]) == 6
+
+
+def test_the_transcript_has_the_times_to_cut_at_and_what_happens_between_the_words():
+    words = talk("Nobody ever saw it. <3> It was gone.", start=59.5)
+    c = clip(words, 70, loud=[(61.2, 62.4, -18)]) | {"chapters": [[61.0, "funny"]]}
+    lines = pick.transcript(c)
+    assert lines == ["0:59.38-1:00.92  Nobody ever saw it.", "1:01.00  [marker in the recording: funny]", "1:01.20-1:02.40  [loud, nobody talking]", "1:03.58-1:04.82  It was gone."]
+
+
+def test_music_all_through_a_clip_is_not_written_down_as_reactions():
+    words = talk("Nobody ever saw it. <3> It was gone. <3> We left. <3> That was all.")
+    assert not any("[" in line for line in pick.transcript(clip(words, 20, loud=[(w.end + 0.05, w.end + 3, -19) for w in words if w.text[-1] == "."])))
+
+
+def test_a_long_laugh_in_a_short_clip_is_written_down():
+    words = talk("Did you just see that happen? <2.2> No way that was real.")
+    assert any("[loud, nobody talking]" in line for line in pick.transcript(clip(words, 12, loud=[(words[5].end + 0.1, words[6].start - 0.1, -17)])))
+
+
+def test_a_clip_nobody_talks_in_says_so():
+    assert pick.transcript(clip([], 20)) == ["Nobody speaks in this clip."]
+
+
+def test_a_moment_viewers_marked_is_preferred_and_says_so():
+    words = talk("It was a day like the others and we went on with it. <1> " * 6)
+    c = clip(words, words[-1].end + 1)
+    marked = {"from": words[39].start, "to": words[51].end, "strength": 1.0, "source": "twitch"}
+    best = pick.moments([c | {"signals": [marked]}], 5, (3, 5))["picks"][0]
+    assert best["start"] < words[39].start + 1 and best["end"] > words[51].end - 1 and "marked by twitch" in best["why"]
+    plain = pick.moments([c], 5, (3, 5))["picks"][0]
+    assert best["score"] - plain["score"] == pick.guide()["signals"] and "marked" not in plain["why"]
+
+
+def test_a_mark_in_a_clip_nobody_talks_in_is_a_moment():
+    marked = {"from": 500, "to": 530, "strength": 1.0, "source": "marker"}
+    best = pick.moments([clip([], 1200, loud=[(s, s + 2, -30) for s in range(0, 400, 20)]) | {"signals": [marked]}], 8, (4, 8))["picks"][0]
+    assert 500 <= best["start"] < best["end"] <= 530
+
+
+def test_a_question_left_without_its_answer_is_worth_less():
+    asked = clip(talk("Why did they all leave so early that night? How bad was it really in the end?"), 6)
+    answered = clip(talk("Why did they all leave so early that night? It was really bad in the very end."), 6)
+    left, told = (pick.moments([c], 45, [4, 11])["picks"][0] for c in (asked, answered))
+    assert left["score"] < told["score"] and "ends on a finished sentence" not in left["why"]

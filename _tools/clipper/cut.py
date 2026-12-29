@@ -14,6 +14,7 @@ PUNCH = 1.08
 PHRASE = 34
 TITLE = 3.5
 CLOSING = 2.5
+BLEEP = 0.15
 
 
 def rate(picks, clips):
@@ -49,9 +50,21 @@ def plain(text):
     return re.sub(r"[^\w']", "", text.lower())
 
 
+def places(words, says):
+    said, wanted = [plain(w.text) for w in words], [plain(t) for t in str(says or "").split()]
+    return [(i, i + len(wanted) - 1) for i in range(len(said)) if wanted and said[i:i + len(wanted)] == wanted]
+
+
+def aligned(words, says):
+    return difflib.SequenceMatcher(None, [plain(w.text) for w in words], [plain(t) for t in says.split()], autojunk=False)
+
+
+def changed(words, says):
+    return len(words) + len(says.split()) - 2 * sum(b.size for b in aligned(words, says).get_matching_blocks())
+
+
 def retell(words, says):
-    wanted, told = says.split(), []
-    match = difflib.SequenceMatcher(None, [plain(w.text) for w in words], [plain(t) for t in wanted], autojunk=False)
+    wanted, told, match = says.split(), [], aligned(words, says)
     for kind, a, b, c, d in match.get_opcodes():
         if kind == "equal":
             told += [w._replace(text=t) for w, t in zip(words[a:b], wanted[c:d])]
@@ -66,10 +79,13 @@ def retell(words, says):
 
 
 def bleep(words, banned):
-    def rude(w):
-        return any(fnmatch(plain(w.text), b.lower()) for b in banned)
-    starred = [w._replace(text=re.sub(r"\w+", lambda m: m[0][0] + "*" * (len(m[0]) - 1), w.text)) if rude(w) else w for w in words]
-    return starred, [(w.start, w.end) for w in words if rude(w)]
+    def rude(text):
+        return any(fnmatch(plain(text), b.lower()) for b in banned)
+
+    def star(text):
+        return re.sub(r"\w+", lambda m: m[0][0] + "*" * (len(m[0]) - 1), text) if rude(text) else text
+    parts = [w.text.split("\u00a0") for w in words]
+    return [w._replace(text="\u00a0".join(map(star, p))) for w, p in zip(words, parts)], [(w.start, w.end) for w, p in zip(words, parts) if any(map(rude, p))]
 
 
 def starred(text, banned):
@@ -129,8 +145,9 @@ def spoken(pick, clips):
 
 
 def rude(pick, clips, banned):
-    words = spoken(pick, clips)
-    return sorted({*bleep(words, banned)[1], *bleep(retell(words, pick["says"]), banned)[1]})
+    near = [w for w in clips[pick["clip"]]["words"] if w.end > pick["start"] - BLEEP and w.start < pick["end"] + BLEEP]
+    said = {*bleep(near, banned)[1], *bleep(retell(spoken(pick, clips), pick["says"]), banned)[1]}
+    return [(round(start - BLEEP, 2), round(end + BLEEP, 2)) for start, end in sorted(said)]
 
 
 def fitted(pick, clip):
@@ -138,6 +155,8 @@ def fitted(pick, clip):
     if "says" in pick and pick["says_for"] == span:
         return pick["says"]
     now, was = heard(clip, *span), heard(clip, *pick["says_for"]) if "says" in pick else []
+    if pick.get("says") and (not was or changed(now, pick["says"]) < changed(was, pick["says"])):
+        return pick["says"]
     kept = [w for w in retell(was, pick["says"]) if span[0] <= (w.start + w.end) / 2 <= span[1]] if was else []
     return " ".join(w.text for w in sorted([*kept, *(w for w in now if w not in was)], key=lambda w: w.start))
 

@@ -1,13 +1,18 @@
 import json
 import re
 import subprocess
+from functools import cache
 from pathlib import Path
 
 import numpy as np
 
 RATE = 48000
-TO_SDR = ("setparams=color_primaries=bt2020:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,"
-          "zscale=t=bt709:m=bt709:r=tv,format=yuv420p,")
+KNEE, PEAK = 0.6, 4.93
+BEND = (-KNEE ** 2 * (PEAK - 1) / (KNEE ** 2 - 2 * KNEE + PEAK), (KNEE ** 2 - 2 * KNEE * PEAK + PEAK) / (PEAK - 1))
+LIGHT = "st(0,pow(val/maxval,1/78.84375));st(1,10000/203*pow(max(ld(0)-0.8359375,0)/(18.8515625-18.6875*ld(0)),1/0.1593017578125))"
+SHOWN = (f"{LIGHT};maxval*pow(min(if(lte(ld(1),{KNEE}),ld(1),{(BEND[1] + KNEE) ** 2 / (BEND[1] - BEND[0]):.6f}*(ld(1)+{BEND[0]:.6f})/(ld(1)+{BEND[1]:.6f})),1),1/2.4)")
+TO_SDR = {"out_transfer": f"scale=out_primaries=bt709:out_transfer=smpte2084,format=gbrp16le,lutrgb=r='{SHOWN}':g='{SHOWN}':b='{SHOWN}',setparams=color_trc=bt709,scale=out_color_matrix=bt709:out_range=tv",
+          "zscale": f"zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:param={KNEE}:desat=0:peak={PEAK},zscale=t=bt709:m=bt709:r=tv"}
 
 
 def ffmpeg(*args, feed=None):
@@ -50,12 +55,31 @@ def probe(path):
     }
 
 
+def chapters(path):
+    found = json.loads(ask(path, "-show_chapters", "-of", "json") or "{}").get("chapters", [])
+    return [[round(float(c["start_time"]), 2), c.get("tags", {}).get("title") or "no name"] for c in found]
+
+
 def lengths(path):
     return [float(ask(path, "-select_streams", kind, "-show_entries", "stream=duration", "-of", "csv=p=0")) for kind in "va"]
 
 
+@cache
+def abilities():
+    asked = ["ffmpeg", "-hide_banner"]
+    return b"".join(subprocess.run([*asked, *about], capture_output=True).stdout for about in (["-filters"], ["-h", "filter=scale"])).decode(errors="replace")
+
+
+@cache
+def to_sdr():
+    way = next((w for w in TO_SDR if w in abilities()), None)
+    if not way:
+        raise SystemExit("There is an HDR clip here, and this ffmpeg cannot read those. Install ffmpeg 8 or newer, then try again.")
+    return f"setparams=color_primaries=bt2020:colorspace=bt2020nc,{TO_SDR[way]},format=yuv420p,"
+
+
 def colour(clip):
-    return TO_SDR if clip["hdr"] else "setparams=colorspace=bt709," if clip["untagged"] else ""
+    return to_sdr() if clip["hdr"] else "setparams=colorspace=bt709," if clip["untagged"] else ""
 
 
 def opened(clip, start):

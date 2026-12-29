@@ -18,11 +18,13 @@ Factory (every run): `_shared/`. Product (this run): `runs/{run}/`.
 
 `python _tools/clip.py {clips, a folder, or runs/{run}} [--shape clips] [--until {stage}]`, run from the folder this file is in. Any Python will do, it finds its own packages.
 
-It carries on from what is on disk. Transcripts, `picks.yaml`, `frames.yaml` and `posts.yaml` are kept once they exist, so an edit is never overwritten. Storyboard, videos, covers, check list and review page are made from them, and made again when they change. To have a step done from scratch, delete its file and run the same command. A clip that was exported again under the same name is listened to again by itself.
+It carries on from what is on disk. Transcripts, `picks.yaml`, `frames.yaml` and `posts.yaml` are kept once they exist, so an edit is never overwritten. Storyboard, videos, covers, check list and review page are made from them, and made again when they change. To have a step done from scratch, delete its file and run the same command. A clip that was exported again under the same name is listened to and framed again by itself. The other clips keep their crops.
 
 ## In one go
 
 Without `--until`, all five stages run without a stop, and `make-clips.cmd` does that for files dragged onto it. This breaks "one check per stage" on purpose. Somebody who only wants a video should get one, nothing is posted, and every choice can still be changed from the review page. An agent that was asked to do it well stops at each check.
+
+Even in one go an agent chooses the moments itself: it does [02_pick](stages/02_pick/CONTEXT.md), then runs the rest without `--until`. What the program chooses is for when nobody is there to read.
 
 ## Where the outputs are
 

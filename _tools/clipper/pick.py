@@ -1,20 +1,23 @@
 import re
+from bisect import bisect_left
 from functools import cache
 from pathlib import Path
 
 import numpy as np
 import yaml
 
+from .notes import Plain
 from .watch import HOP
 
 GUIDE = Path(__file__).parents[2] / "_shared" / "picking.md"
 DEAD_AIR = 0.5
 REPEAT_COST = 12
+OUTBURST = 0.6
 
 
 @cache
 def guide():
-    return yaml.safe_load(GUIDE.read_text("utf-8").split("---")[1])
+    return yaml.load(GUIDE.read_text("utf-8").split("---")[1], Plain)
 
 
 def sentences(words):
@@ -34,6 +37,56 @@ def speech_level(clip):
 
 def between(clip, start, end):
     return clip["level"][max(0, round(start / HOP)):max(round(start / HOP) + 1, round(end / HOP))]
+
+
+def began(word):
+    return word.start
+
+
+def unspoken(clip, start, end, usual):
+    level, words = np.array(between(clip, start, end)), clip["words"]
+    quiet = np.ones(len(level), bool)
+    for w in words[bisect_left(words, start - 5, key=began):bisect_left(words, end, key=began)]:
+        quiet[max(0, round((w.start - start) / HOP)):max(0, round((w.end - start) / HOP) + 3)] = False
+    return quiet & (level > usual - 2)
+
+
+def outbursts(clip):
+    if not clip["words"]:
+        return []
+    edges = np.flatnonzero(np.diff(np.concatenate([[False], unspoken(clip, 0, clip["duration"], speech_level(clip)), [False]]).astype(int))) * HOP
+    found = []
+    for start, end in edges.reshape(-1, 2).tolist():
+        if found and start - found[-1][1] < 0.3:
+            found[-1][1] = end
+        else:
+            found.append([start, end])
+    found = [(a, b) for a, b in found if b - a > OUTBURST - 0.01]
+    return found if sum(b - a for a, b in found) < max(0.1 * clip["duration"], 4) else []
+
+
+def room(clip, first, last):
+    words = clip["words"]
+    start, end = words[first].start, words[last].end
+    before = min(words[first - 1].end, start) if first else 0
+    after = max(words[last + 1].start, end) if last + 1 < len(words) else clip["duration"]
+    return round(float(max(start - 0.12, (before + start) / 2)), 2), round(float(min(end + 0.25, (end + after) / 2)), 2)
+
+
+def precise(seconds):
+    return f"{round(seconds * 100) // 6000}:{round(seconds * 100) % 6000 / 100:05.2f}"
+
+
+def transcript(clip):
+    lines, at = [], 0
+    for group in sentences(clip["words"]):
+        start, end = room(clip, at, at + len(group) - 1)
+        lines.append((start, f"{precise(start)}-{precise(end)}  {' '.join(w.text for w in group)}"))
+        at += len(group)
+    lines = lines or [(-1, "Nobody speaks in this clip.")]
+    lines += [(start, f"{precise(start)}  [marker in the recording: {name}]") for start, name in clip.get("chapters", [])]
+    lines += [(start, f"{precise(start)}-{precise(end)}  [loud, nobody talking]") for start, end in outbursts(clip)]
+    return [line for _, line in sorted(lines)]
 
 
 def pieces(clip, start, end):
@@ -73,20 +126,15 @@ def judge(clip, group, usual, seconds):
     words = [w for s in group for w in s]
     start, end = words[0].start, words[-1].end
     level = np.array(between(clip, start, end))
-    heard = np.zeros(len(level), bool)
-    for w in words:
-        heard[round((w.start - start) / HOP):round((w.end - start) / HOP) + 2] = True
-    after = np.array(between(clip, end + 0.15, end + 1.5))
-    gaps = [level[~heard], after]
     loud = np.mean(np.sort(level)[-len(level) // 3:]) - usual
     opening, reasons = hook([w.text for w in group[0]])
-    later = [w.start for w in clip["words"] if w.start >= end]
-    breath = later[0] - end if later else 1
+    after = bisect_left(clip["words"], end, key=began)
+    breath = clip["words"][after].start - end if after < len(clip["words"]) else 1
     marks = {
         "opening": opening,
         "energy": np.clip((loud + 1) / 7, 0, 1),
-        "finish": (words[-1].text[-1] in ".?!") * (0.6 + 0.4 * (breath > 0.25)),
-        "reaction": np.clip(sum((g > usual - 2).sum() for g in gaps) * HOP / 0.8, 0, 1),
+        "finish": (words[-1].text[-1] in ".!") * (0.6 + 0.4 * (breath > 0.25)),
+        "reaction": np.clip(unspoken(clip, start, end + 1.5, usual).sum() * HOP / 0.8, 0, 1),
         "pace": np.clip(1.2 - abs(len(words) / seconds - 3.2) / 2.5, 0, 1),
         "clear": np.clip((np.mean([w.sure for w in words]) - 0.6) / 0.35, 0, 1),
     }
@@ -108,6 +156,7 @@ def moment(clip, start, end, score, why, says=""):
 def spoken(clip, span):
     words, usual = clip["words"], speech_level(clip)
     groups, found = sentences(words), []
+    ends = np.cumsum([len(g) for g in groups]).tolist()
     kept = np.array(pieces(clip, words[0].start, words[-1].end))
     for i in range(len(groups)):
         for j in range(i, len(groups)):
@@ -117,10 +166,8 @@ def spoken(clip, span):
                 break
             if seconds >= span[0]:
                 score, why = judge(clip, groups[i:j + 1], usual, seconds)
-                before = words[words.index(groups[i][0]) - 1].end if i else 0
-                after = groups[j + 1][0].start if j + 1 < len(groups) else clip["duration"]
                 says = " ".join(w.text for g in groups[i:j + 1] for w in g)
-                found.append(moment(clip, max(start - 0.12, (before + start) / 2), min(end + 0.25, (end + after) / 2), score, why, says))
+                found.append(moment(clip, *room(clip, ends[i] - len(groups[i]), ends[j] - 1), score, why, says))
     return found
 
 
@@ -130,8 +177,11 @@ def loudest(clip, span):
     sound = np.array([max(between(clip, i / 2, i / 2 + 0.5)) for i in range(beats)], float)
     moving = np.interp(np.arange(beats), np.arange(len(clip["motion"])), clip["motion"]) if clip["motion"] else sound * 0
     lift = sum((v - np.median(v)) / (v.std() + 1e-6) for v in (sound, moving))
-    found = []
-    for i in np.argsort(-lift)[:40]:
+    peaks, found = [], []
+    for i in np.argsort(-lift).tolist():
+        if len(peaks) < 40 and all(abs(i - p) / 2 >= length for p in peaks):
+            peaks.append(i)
+    for i in peaks + [min(round(s["from"] + s["to"]), beats - 1) for s in clip.get("signals", [])]:
         start = min(max(i / 2 - 0.4 * length, 0), clip["duration"] - length)
         words = [w for w in clip["words"] if w.end > start and w.start < start + length]
         edges = [start, start + length] + [t for w in words for t in (w.start, w.end)]
@@ -144,12 +194,25 @@ def apart(a, b):
     return a["clip"] != b["clip"] or a["end"] <= b["start"] or b["end"] <= a["start"]
 
 
+def marked(clip, m):
+    def shared(s):
+        both = min(m["end"], s["to"]) - max(m["start"], s["from"])
+        return both > 0 and both >= 0.5 * min(m["end"] - m["start"], s["to"] - s["from"])
+    best = max(filter(shared, clip.get("signals", [])), key=lambda s: s["strength"], default=None)
+    return m if not best else m | {"score": m["score"] + round(guide()["signals"] * best["strength"]), "why": f"{m['why']}; marked by {best['source']}"}
+
+
+def first_line(clip, m):
+    words = [w for w in clip["words"] if w.start >= m["start"] - 0.01 and w.end <= m["end"] + 0.01]
+    return [w.text for w in sentences(words)[0]] if words else m["says"].split()
+
+
 def moments(clips, seconds, span, count=12):
     named = {Path(c["file"]).name: c for c in clips}
 
     def lasts(m):
         return sum(b - a for a, b in pieces(named[m["clip"]], m["start"], m["end"]))
-    ranked = [m for c in clips for m in (c["words"] and spoken(c, span)) or loudest(c, span)]
+    ranked = [marked(c, m) for c in clips for m in (c["words"] and spoken(c, span)) or loudest(c, span)]
     pool = []
     for m in sorted(ranked, key=lambda m: -m["score"]):
         if len(pool) < 60 and all(apart(m, p) for p in pool):
@@ -163,6 +226,6 @@ def moments(clips, seconds, span, count=12):
         picks.append(best)
         pool.remove(best)
         left -= lasts(best)
-    first = max(picks, key=lambda m: hook(m["says"].split())[0] * 100 + m["score"] if m["says"] else m["score"], default=None)
+    first = max(picks, key=lambda m: hook(first_line(named[m["clip"]], m))[0] * 100 + m["score"] if m["says"] else m["score"], default=None)
     picks.sort(key=lambda m: (m is not first, list(named).index(m["clip"]), m["start"]))
     return {"picks": picks, "runners_up": pool[:8]}

@@ -110,7 +110,7 @@ def track(p, events, fps, folder):
 
 def video(clips, parts, sound, texts, fps, folder, out):
     folder.mkdir(parents=True, exist_ok=True)
-    names = [folder / f"{hashlib.sha1(repr((c, s['from'], s['frames'], s['crops'], s['moves'], fps)).encode()).hexdigest()[:16]}.mp4" for c, s in zip(clips, parts)]
+    names = [folder / f"{hashlib.sha1(repr((c | {'hdr': c['hdr'] and media.to_sdr()}, s['from'], s['frames'], s['crops'], s['moves'], fps)).encode()).hexdigest()[:16]}.mp4" for c, s in zip(clips, parts)]
     with ThreadPoolExecutor(3) as pool:
         list(pool.map(lambda job: job[2].exists() or part(job[0], job[1], fps, job[2]), zip(clips, parts, names)))
     (folder / "parts.txt").write_text("\n".join(["ffconcat version 1.0", *(f"file '{n.name}'" for n in names)]), "utf-8")

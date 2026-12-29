@@ -6,7 +6,7 @@ Drag video clips in, get vertical videos for TikTok, Instagram Reels and YouTube
 
 ## Start (Windows)
 
-1. Install [Python](https://www.python.org/downloads/) 3.12 or newer, and ffmpeg: `winget install Gyan.FFmpeg`
+1. Install Python 3.12, 3.13 or 3.14: `winget install Python.Python.3.14`. Not a newer one, the speech model has no version for it yet. Then ffmpeg: `winget install Gyan.FFmpeg`
 2. Get this folder: **Code**, then **Download ZIP**, and unpack it. Or `git clone` it.
 3. Drag your clips, or a folder of them, onto `make-clips.cmd`.
 
@@ -14,7 +14,7 @@ The first time, it installs what it needs, speech model included: about 3 GB wit
 
 If a file name has `&` or `%` in it, drop its folder instead.
 
-On a Mac or Linux: `python3 setup/install.py` once, then `python3 _tools/clip.py my-clips --open`. This has not been tried out yet.
+On a Mac or Linux: `python3.14 setup/install.py` once, then `python3 _tools/clip.py my-clips --open`. It runs on Linux. On a Mac nobody has tried it.
 
 ## What you get
 
@@ -50,7 +50,7 @@ Copy [_templates/brief.md](_templates/brief.md) next to your clips and fill it i
 
 ## With an AI agent
 
-The program hears loudness and wording. It does not understand a joke. Open this folder in Claude Code, or any agent that reads `AGENTS.md`, and say "make a reel from these clips". It reads the transcripts, picks with some judgement, writes titles, and stops after each step so you can look.
+The program hears loudness and wording. It does not understand a joke, and in talk it often picks a question without its answer. Open this folder in Claude Code, or any agent that reads `AGENTS.md`, and say "make a reel from these clips". It reads everything that was said, chooses the moments itself, keeps a list of what it left out and why, writes titles, and stops after each step so you can look.
 
 ## No NVIDIA card?
 
@@ -59,6 +59,8 @@ It works without one, only slower: a clip of four minutes took four and a half o
 ## Good to know
 
 Use only clips you are allowed to use.
+
+If you pressed a key at the good parts while recording, or viewers made clips on Twitch, tell it: [what people already showed you](_shared/picking.md#what-people-already-showed-you).
 
 If a recording has several sound tracks, the first is used. Languages written without spaces, such as Japanese, Chinese and Thai, do not get usable captions yet.
 

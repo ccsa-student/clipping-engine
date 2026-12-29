@@ -12,7 +12,7 @@ Do NOT load: the transcripts, `_shared/picking.md`, the clips themselves.
 ## Process
 1. Run `python _tools/clip.py runs/{run} --until frame`.
 2. Look at `storyboard.jpg`. Each tile is one shot: the finished frame, and under it the original with the crops outlined.
-3. Wrong arrangement: write another name from `framing.md` into that pick's `layout` in `picks.yaml`. Right arrangement, wrong spot: change the numbers in `frames.yaml`.
+3. Wrong arrangement: write another name from `framing.md` into that pick's `layout` in `picks.yaml`. Right arrangement, wrong spot: change the numbers in `frames.yaml`. They stay until that pick or its clip changes.
 4. Run step 1 again to see the change.
 
 ## Outputs

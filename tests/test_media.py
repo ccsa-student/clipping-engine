@@ -77,6 +77,48 @@ def test_a_bright_clip_that_only_says_how_bright_is_still_read(tmp_path):
     assert clip["hdr"] and len(list(media.frames(clip, 0, 1, 4, 160))) == 4
 
 
+def bright(path, shade, transfer):
+    return media.probe(make(path, "-f", "lavfi", "-i", f"color={shade}:s=320x180:r=30:d=1,scale=out_color_matrix=bt2020,format=yuv420p10le", "-c:v", "libx265",
+                            "-x265-params", f"log-level=none:transfer={transfer}:colorprim=bt2020:colormatrix=bt2020nc"))
+
+
+SHADES = [("0xE0E0E0", "arib-std-b67", 249), ("0xBFBFBF", "arib-std-b67", 234), ("0x949494", "smpte2084", 234), ("0x606060", "arib-std-b67", 108), ("0x616161", "smpte2084", 108)]
+
+
+@pytest.mark.parametrize("way", media.TO_SDR)
+@pytest.mark.parametrize("shade, transfer, wanted", SHADES)
+def test_lamps_white_and_grey_in_a_phone_clip_come_out_as_bright_as_they_were_meant(shade, transfer, wanted, way, tmp_path, monkeypatch):
+    if way not in media.abilities():
+        pytest.skip(f"this ffmpeg has no {way}")
+    monkeypatch.setattr(media, "abilities", lambda: way)
+    monkeypatch.setattr(media, "to_sdr", media.to_sdr.__wrapped__)
+    clip = bright(tmp_path / "phone.mp4", shade, transfer)
+    assert way in media.colour(clip)
+    assert next(media.frames(clip, 0, 1, 1, 160)).mean() == pytest.approx(wanted, abs=8)
+
+
+@pytest.mark.parametrize("way", media.TO_SDR)
+def test_a_face_in_a_phone_clip_keeps_its_colour(way, tmp_path, monkeypatch):
+    if way not in media.abilities():
+        pytest.skip(f"this ffmpeg has no {way}")
+    monkeypatch.setattr(media, "to_sdr", lambda: media.TO_SDR[way] + ",format=yuv420p,")
+    clip = bright(tmp_path / "phone.mp4", "0xA08F7C", "arib-std-b67")
+    blue, green, red = next(media.frames(clip, 0, 1, 1, 160)).reshape(-1, 3).mean(0)
+    assert (red, green, blue) == pytest.approx((199, 161, 141), abs=10)
+
+
+def test_the_way_with_the_truer_colours_goes_first(monkeypatch):
+    monkeypatch.setattr(media, "abilities", lambda: "zscale out_transfer")
+    assert "out_transfer" in media.to_sdr.__wrapped__()
+
+
+def test_an_ffmpeg_that_cannot_read_a_phone_clip_is_said_plainly(monkeypatch):
+    monkeypatch.setattr(media, "abilities", lambda: "tonemap")
+    monkeypatch.setattr(media, "to_sdr", media.to_sdr.__wrapped__)
+    with pytest.raises(SystemExit, match="HDR.*ffmpeg"):
+        media.colour({"hdr": True})
+
+
 def test_a_recording_that_was_cut_off_still_has_a_length(tmp_path):
     path = tmp_path / "crashed.mkv"
     path.write_bytes(media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=3", "-f", "matroska", "-"))
@@ -89,3 +131,10 @@ def test_a_file_without_a_picture_is_refused_by_name(tmp_path):
     for path in (tmp_path / "._talk.mov", sound):
         with pytest.raises(ValueError, match="talk.mov|sound.mp4"):
             media.probe(path)
+
+
+def test_markers_made_while_recording_are_read(wide, tmp_path):
+    notes = tmp_path / "notes.txt"
+    notes.write_text(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1200\ntitle=Start\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1200\nEND=2000\ntitle=funny\n", "utf-8")
+    marked = make(tmp_path / "marked.mp4", "-i", wide, "-i", str(notes), "-map_metadata", "1", "-c", "copy")
+    assert media.chapters(marked) == [[0, "Start"], [1.2, "funny"]] and media.chapters(wide) == []

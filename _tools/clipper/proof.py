@@ -1,5 +1,4 @@
-from . import look, media
-from .cut import heard
+from . import cut, look, media
 from .frame import DISC
 from .look import H, W
 from .render import TARGET, layered
@@ -68,7 +67,13 @@ def soft(parts):
 
 def unsaid(name, picks, clips):
     return [f"{name}: somebody talks in {p['clip']} at {clock(p['start'])}, and there are no captions." for p in picks
-            if heard(clips[p["clip"]], p["start"], p["end"]) and not p["says"].strip()]
+            if cut.heard(clips[p["clip"]], p["start"], p["end"]) and not p["says"].strip()]
+
+
+def bleeped(name, rude, parts, fps):
+    heard = [cut.clock(parts, i, fps)(start) / fps for i, spans in rude.items() for start, end in spans
+             if any(p["pick"] == i and start < p["from"] + p["frames"] / fps and end > p["from"] for p in parts)]
+    return [f"{name}: listen to the bleep at {clock(at)}. The end of the word may still be heard." for at in heard]
 
 
 def sources(names, brief):

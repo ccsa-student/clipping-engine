@@ -1,3 +1,4 @@
+import re
 from functools import cache
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 W, H = 1080, 1920
 PICTURES = ".png", ".jpg", ".jpeg", ".webp"
+CORNERS = "top left", "top right", "bottom left", "bottom right"
 OUTLINE = {"color": "#000000", "width": 0.06}
 SHARED = Path(__file__).parents[2] / "_shared"
 
@@ -148,6 +150,11 @@ def logo(path):
     size = min(260 / image.shape[1], 130 / image.shape[0])
     image[..., :3] *= image[..., 3:]
     return cv2.resize(image, None, fx=size, fy=size, interpolation=cv2.INTER_AREA)
+
+
+def corner(typed):
+    words = re.findall(r"\w+", typed.lower())
+    return next((c for c in CORNERS if sorted(c.split()) == sorted(words)), None)
 
 
 def mark(p, text, corner):
