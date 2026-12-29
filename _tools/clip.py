@@ -16,7 +16,8 @@ ROOT = Path(__file__).parents[1]
 HOME = Path.home() / ".clipping-engine"
 if __name__ == "__main__" and Path(sys.prefix) != HOME / "venv":
     own = HOME / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    raise SystemExit(subprocess.run([own, *sys.argv]).returncode if (HOME / "venv" / "ready").exists() else "Run setup/install.py first.")
+    ready = own.exists() and (HOME / "venv" / "ready").exists()
+    raise SystemExit(subprocess.run([own, *sys.argv]).returncode if ready else "Run setup/install.py first.")
 
 import cv2
 import numpy as np
@@ -29,7 +30,7 @@ PARTS = HOME / "parts"
 VIDEO = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi", ".ts", ".flv"}
 STAGES = ["watch", "pick", "frame", "render", "post"]
 APPS = {"instagram": "reels", "instagram reels": "reels", "youtube": "shorts", "youtube shorts": "shorts"}
-EDITORS = {"premiere": lambda file: Path(file).as_uri(), "resolve": lambda file: Path(file).as_posix()}
+EDITORS = {"premiere": lambda file: Path(file).absolute().as_uri(), "resolve": lambda file: Path(file).absolute().as_posix()}
 LENGTHS = {"s", "sec", "secs", "second", "seconds", "from", "between", "to", "and", "up", "at", "most", "max", "maximum"}
 BY_HAND = {"score": 0, "why": "chosen by hand", "title": ""}
 PICKS_NOTE = """# The order here is the order in the video. Change it, delete a pick, or move one up from runners_up.
@@ -315,7 +316,7 @@ def rendered(run):
         fps, parts = plan["fps"], plan["parts"]
         made, now = cache / "made.txt", hashlib.sha1(repr((plan, look.platforms())).encode()).hexdigest()
         if made.exists() and made.read_text() == now and all((out / f"{t}.mp4").exists() for t in plan["texts"]):
-            if not all((out / f"{editor}.otio").exists() for editor in EDITORS):
+            if all(Path(clips[p["clip"]]["file"]).exists() for p in parts):
                 listed(out, name, parts, fps, clips)
             continue
         for file in {clips[p["clip"]]["file"] for p in picks}:
@@ -379,6 +380,18 @@ def posted(run):
     return told == "pass"
 
 
+def stopped(run, name, reason):
+    said = (str(reason).strip().splitlines() or ["no reason given"])[-1].rstrip(".")
+    told = f"It stopped at {name}. {type(reason).__name__}: {said}."
+    try:
+        if run:
+            (run / "error.txt").write_text(traceback.format_exc(), "utf-8")
+            told += f" The details are in {run / 'error.txt'}"
+    except OSError:
+        pass
+    raise SystemExit(told)
+
+
 def main():
     sys.stdout.reconfigure(errors="replace", line_buffering=True)
     ask = argparse.ArgumentParser(description="Clips in, vertical videos out.")
@@ -388,23 +401,23 @@ def main():
     ask.add_argument("--until", choices=STAGES, default="post", help="stop after this stage")
     ask.add_argument("--open", action="store_true", help="open the review page at the end")
     told = ask.parse_args()
-    run = told.what[0].resolve() if (told.what[0] / "run.yaml").exists() else start(told.what, told.shape, told.brief)
-    print(run.relative_to(ROOT) if run.is_relative_to(ROOT) else run)
-    if (run / "brief.md").exists():
-        print("\n    ".join(["  held to brief.md", *understood(brief(run))]))
-    marks(run, brand(), brief(run))
-    trouble = run / "error.txt"
-    trouble.unlink(missing_ok=True)
-    for name, stage in zip(STAGES, [watched, chosen, storyboard, rendered, posted]):
-        print(name)
-        try:
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        raise SystemExit("ffmpeg is missing. Install it with `winget install Gyan.FFmpeg` or `brew install ffmpeg`, then open a new window.")
+    run, name = None, "the start"
+    try:
+        run = told.what[0].resolve() if (told.what[0] / "run.yaml").exists() else start(told.what, told.shape, told.brief)
+        (run / "error.txt").unlink(missing_ok=True)
+        print(run.relative_to(ROOT) if run.is_relative_to(ROOT) else run)
+        if (run / "brief.md").exists():
+            print("\n    ".join(["  held to brief.md", *understood(brief(run))]))
+        marks(run, brand(), brief(run))
+        for name, stage in zip(STAGES, [watched, chosen, storyboard, rendered, posted]):
+            print(name)
             done = stage(run)
-        except Exception as reason:
-            trouble.write_text(traceback.format_exc(), "utf-8")
-            said = str(reason).strip().splitlines() or ["no reason given"]
-            raise SystemExit(f"It stopped at {name}. {type(reason).__name__}: {said[-1]}. The details are in {trouble}")
-        if name == told.until:
-            break
+            if name == told.until:
+                break
+    except Exception as reason:
+        stopped(run, name, reason)
     if told.until == "post":
         if told.open:
             webbrowser.open((run / "05_post" / "review.html").as_uri())

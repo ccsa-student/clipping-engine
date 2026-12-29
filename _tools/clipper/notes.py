@@ -75,14 +75,21 @@ def parsed(text, name, typed):
         raise SystemExit(f"{name} cannot be read. {e}")
 
 
+def opened(path):
+    try:
+        return path.read_text("utf-8-sig")
+    except UnicodeDecodeError:
+        raise SystemExit(f"{path.name} cannot be read. Save it again as UTF-8")
+
+
 def read(path, typed=False):
-    return parsed(path.read_text("utf-8-sig"), path.name, typed)
+    return parsed(opened(path), path.name, typed)
 
 
 def settings(path, usual):
     if not path.exists():
         return usual
-    whole = path.read_text("utf-8-sig")
+    whole = opened(path)
     top = re.search(r"^---[ \t]*\n(.*?)(?:^---[ \t]*$|\Z)", whole, re.S | re.M)
     text = "\n" * whole[:top.start(1)].count("\n") + top[1] if top else "no settings"
     text = re.sub(r"^(['\"]?)(\w[\w \t-]*)\1[ \t]*(?=:)", lambda m: re.sub(r"[ \t-]+", "_", m[2].strip()).lower(), text, flags=re.M)

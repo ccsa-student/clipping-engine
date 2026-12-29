@@ -62,7 +62,7 @@ def chapters(path):
 
 
 def timecode(path):
-    found = re.search(r"\d\d:\d\d:\d\d[:;]\d\d", ask(path, "-show_entries", "stream_tags=timecode:format_tags=timecode", "-of", "csv=p=0"))
+    found = re.search(r"\d\d:\d\d:\d\d[:;]\d\d+", ask(path, "-show_entries", "stream_tags=timecode:format_tags=timecode", "-of", "csv=p=0"))
     return found[0] if found else ""
 
 

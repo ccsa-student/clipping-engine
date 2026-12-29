@@ -96,6 +96,13 @@ def test_a_card_that_does_not_work_out_is_no_reason_to_stop(problem, monkeypatch
     assert asked == ["cuda", "cpu", "cpu"]
 
 
+def test_a_language_that_is_known_is_told_to_openwhispr(monkeypatch):
+    monkeypatch.setattr(watch, "has_card", lambda: False)
+    monkeypatch.setattr(watch, "openwhispr", lambda: ("server", "model"))
+    monkeypatch.setattr(watch, "dictate", lambda server, model, audio, prompt, language: ([], language))
+    assert watch.listen(None, "", "de") == ([], "de")
+
+
 def talk(*loud):
     return np.concatenate([np.full(round(seconds * RATE), level, np.float32) for seconds, level in loud])
 

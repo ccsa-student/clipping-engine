@@ -4,7 +4,7 @@ import re
 BRAND = {"handle": "", "mark": "", "mark_at": "top left", "closing": "", "bleep": [], "names": [], "hashtags": []}
 BRIEF = {"campaign": "", "link": "", "platforms": ["tiktok", "reels", "shorts"], "seconds": [], "sources": [], "hashtags": [], "mentions": [],
          "say": [], "disclosure": "", "watermark": "", "watermark_at": "top right", "avoid": [], "per_1000_views": 0, "payout": [], "by_hand": []}
-CAMERAS = 24000 / 1001, 24, 25, 30000 / 1001, 30, 50, 60000 / 1001, 60, 120, 240
+CAMERAS = *(whole * 1000 / 1001 for whole in (24, 30, 48, 60, 120, 240)), 24, 25, 30, 48, 50, 60, 100, 120, 240
 BLANK = {"video": "", "moment": "", "title": "", "text": "", "hashtags": [], "cover": {"at": None, "title": ""}}
 
 
@@ -37,7 +37,7 @@ def label(frame, rate, skips=False):
         tens, rest = divmod(frame, minute * 10 + skipped)
         frame += skipped * (9 * tens + max(rest - skipped, 0) // minute)
     s, f = divmod(frame, whole)
-    return f"{s // 3600:02}:{s // 60 % 60:02}:{s % 60:02}{';' if skips else ':'}{f:02}"
+    return f"{s // 3600 % 24:02}:{s // 60 % 60:02}:{s % 60:02}{';' if skips else ':'}{f:02}"
 
 
 def edl(name, parts, fps, clips):

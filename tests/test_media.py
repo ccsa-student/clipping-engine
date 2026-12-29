@@ -125,6 +125,25 @@ def test_a_cameras_timecode_is_read(name, timecode, tmp_path):
     assert media.timecode(tmp_path / name) == timecode
 
 
+def test_a_frame_number_of_three_digits_is_read_whole(monkeypatch):
+    monkeypatch.setattr(media, "ask", lambda path, *wanted: "10:15:20:110\n\n")
+    assert media.timecode("slow.mov") == "10:15:20:110"
+
+
+def test_sound_that_begins_late_is_heard_late(tmp_path):
+    late = tmp_path / "late.mkv"
+    media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=3", "-itsoffset", 1, "-f", "lavfi", "-i", "sine=440:r=48000:d=2", "-c:a", "pcm_s16le", late)
+    heard = np.abs(np.concatenate(list(media.blocks(media.probe(late), 1, 16000))))
+    assert len(heard) / 16000 == pytest.approx(3, abs=0.1)
+    assert heard[:15000].max() < 0.001 < 0.05 < heard[17000:20000].max()
+
+
+def test_sound_that_cannot_be_read_is_not_taken_for_silence(tmp_path):
+    (tmp_path / "broken.mp4").write_bytes(b"not a video")
+    with pytest.raises(RuntimeError, match="broken.mp4"):
+        list(media.blocks({"file": str(tmp_path / "broken.mp4"), "duration": 3}, 1, 16000))
+
+
 def test_a_recording_that_was_cut_off_still_has_a_length(tmp_path):
     path = tmp_path / "crashed.mkv"
     path.write_bytes(media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=3", "-f", "matroska", "-"))

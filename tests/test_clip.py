@@ -58,6 +58,46 @@ def test_a_video_from_before_gets_the_new_files_without_being_rendered_again(run
     assert lists.exists() and video.stat().st_mtime_ns == before
 
 
+def places(run):
+    return [json.loads((run / "04_render" / "reel" / f"{editor}.otio").read_text("utf-8"))["tracks"]["children"][0]["children"][0]
+            ["media_references"]["DEFAULT_MEDIA"]["target_url"] for editor in ("premiere", "resolve")]
+
+
+def test_the_cut_lists_follow_a_clip_to_its_new_place(run, tmp_path):
+    note, video = run / "run.yaml", run / "04_render" / "reel" / "tiktok.mp4"
+    clips, before = clip.read(note), video.stat().st_mtime_ns
+    new = Path(shutil.copy2(clips["clips"][0], tmp_path))
+    clip.write(note, clips | {"clips": [str(new)]})
+    clip.rendered(run)
+    moved = places(run)
+    new.unlink()
+    clip.rendered(run)
+    assert places(run) == moved == [new.as_uri(), new.as_posix()]
+    clip.write(note, clips)
+    clip.rendered(run)
+    assert places(run) != moved and video.stat().st_mtime_ns == before
+
+
+def test_a_clip_named_from_where_the_program_was_started_is_found_by_the_editors_too(run, monkeypatch):
+    note, clips = run / "run.yaml", clip.read(run / "run.yaml")
+    talk = Path(clips["clips"][0])
+    monkeypatch.chdir(talk.parent)
+    clip.write(note, clips | {"clips": [talk.name]})
+    clip.rendered(run)
+    clip.write(note, clips)
+    assert places(run) == [talk.as_uri(), talk.as_posix()]
+
+
+def test_a_cameras_timecode_reaches_every_cut_list(tmp_path):
+    media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=4", "-timecode", "10:15:20:00", tmp_path / "cam.mov")
+    parts = [{"clip": "cam.mov", "from": 1, "frames": 60, "at": 0}]
+    clip.listed(tmp_path, "reel", parts, 30, {"cam.mov": media.probe(tmp_path / "cam.mov")})
+    assert "10:15:21:00 10:15:23:00" in (tmp_path / "cutlist.edl").read_text("utf-8")
+    for editor in ("premiere", "resolve"):
+        shown = json.loads((tmp_path / f"{editor}.otio").read_text("utf-8"))["tracks"]["children"][0]["children"][0]
+        assert shown["source_range"]["start_time"]["value"] == ((10 * 60 + 15) * 60 + 21) * 30
+
+
 @pytest.fixture
 def told(run, monkeypatch, capsys):
     def tell(*more):
@@ -90,6 +130,45 @@ def test_something_unexpected_is_said_in_a_sentence_and_kept_for_whoever_mends_i
     assert code == f"It stopped at frame. RuntimeError: the disk is full. The details are in {run / 'error.txt'}"
     assert "Traceback" in (run / "error.txt").read_text("utf-8") and "in broken" in (run / "error.txt").read_text("utf-8")
     assert told()[0] == 0 and not (run / "error.txt").exists()
+
+
+def test_a_reason_that_cannot_be_kept_is_still_said_in_a_sentence(run, told, monkeypatch):
+    def broken(run):
+        (run / "error.txt").mkdir()
+        raise OSError("No space left on device")
+    with monkeypatch.context() as now:
+        now.setattr(clip, "storyboard", broken)
+        code, out = told()
+    (run / "error.txt").rmdir()
+    assert code == "It stopped at frame. OSError: No space left on device."
+
+
+def test_something_unexpected_before_the_first_stage_is_said_in_a_sentence_too(run, told, monkeypatch, tmp_path, capsys):
+    def broken(*asked):
+        raise RuntimeError("no luck")
+    with monkeypatch.context() as now:
+        now.setattr(clip, "marks", broken)
+        assert told()[0] == f"It stopped at the start. RuntimeError: no luck. The details are in {run / 'error.txt'}"
+        now.setattr(clip, "start", broken)
+        now.setattr(sys, "argv", ["clip.py", str(tmp_path)])
+        with pytest.raises(SystemExit, match=r"^It stopped at the start\. RuntimeError: no luck\.$"):
+            clip.main()
+
+
+def test_a_missing_ffmpeg_is_said_before_anything_starts(told, monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    code, out = told()
+    assert code.startswith("ffmpeg is missing. Install it") and out == ""
+
+
+def test_the_reason_a_run_stopped_goes_with_the_next_start_even_if_that_stops_as_well(run, told):
+    note = run / "brief.md"
+    before = note.read_text("utf-8")
+    (run / "error.txt").write_text("old", "utf-8")
+    note.write_text(before.replace("[tiktok, shorts]", "[myspace]"), "utf-8")
+    code, out = told()
+    note.write_text(before, "utf-8")
+    assert "myspace" in code and not (run / "error.txt").exists()
 
 
 def test_the_storyboard_shows_every_shot_above_the_picture_it_was_cut_from(run, capfd):
@@ -246,6 +325,15 @@ def test_equal_values_are_written_out_each_time(tmp_path):
 def test_a_file_that_cannot_be_read_is_named_with_the_line(tmp_path):
     (tmp_path / "picks.yaml").write_text("picks:\n- clip: a.mp4\n   start: 1\n", "utf-8")
     with pytest.raises(SystemExit, match="(?s)picks.yaml.*line 3"):
+        clip.read(tmp_path / "picks.yaml")
+
+
+def test_a_file_saved_in_an_old_encoding_is_named(tmp_path):
+    (tmp_path / "brief.md").write_text("---\ncampaign: Café\n---\n", "latin-1")
+    (tmp_path / "picks.yaml").write_text("picks: [Café]\n", "latin-1")
+    with pytest.raises(SystemExit, match="brief.md.*UTF-8"):
+        clip.terms_in(tmp_path / "brief.md")
+    with pytest.raises(SystemExit, match="picks.yaml.*UTF-8"):
         clip.read(tmp_path / "picks.yaml")
 
 
@@ -519,6 +607,13 @@ def test_an_install_that_was_stopped_halfway_is_asked_for_again(tmp_path):
     own = tmp_path / ".clipping-engine" / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     own.parent.mkdir(parents=True)
     shutil.copy(sys.executable, own)
+    told = subprocess.run([sys.executable, "-I", clip.__file__, "--help"], capture_output=True, text=True, env=os.environ | {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+    assert told.returncode == 1 and told.stderr.strip() == "Run setup/install.py first."
+
+
+def test_an_install_whose_python_is_gone_is_asked_for_again(tmp_path):
+    (tmp_path / ".clipping-engine" / "venv").mkdir(parents=True)
+    (tmp_path / ".clipping-engine" / "venv" / "ready").touch()
     told = subprocess.run([sys.executable, "-I", clip.__file__, "--help"], capture_output=True, text=True, env=os.environ | {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
     assert told.returncode == 1 and told.stderr.strip() == "Run setup/install.py first."
 

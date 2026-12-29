@@ -14,7 +14,7 @@ The first time, it installs what it needs, speech model included: about 3 GB wit
 
 If a file name has `&` or `%` in it, drop its folder instead.
 
-On a Mac or Linux: `python3.14 setup/install.py` once, then `python3 _tools/clip.py my-clips --open`. It runs on Linux. On a Mac nobody has tried it.
+On a Mac or Linux: `python3.14 setup/install.py` once, then `python3 _tools/clip.py my-clips --open`. Every change is tried on Windows, Linux and a Mac with a short spoken clip. On a Mac nobody has used it for real clips yet.
 
 ## What you get
 

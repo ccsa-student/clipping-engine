@@ -106,6 +106,13 @@ def test_a_phrase_never_takes_more_than_two_lines_on_its_platform(name):
     assert " ".join(texts) == " ".join(w.text for w in words)
 
 
+@pytest.mark.parametrize("name, spoken", [("reels", "and Kubuntu wonderful mommy warm"), ("tiktok", "disappointed Computer Operating")])
+def test_a_phrase_takes_two_lines_at_most_beside_the_buttons_as_well(name, spoken):
+    p = look.platforms()[name]
+    assert len(look.wrap(look.beside(p), "caption", spoken)) > 2
+    assert max(len(look.wrap(look.beside(p), "caption", t)) for t, _, _ in cut.phrases(said(spoken), p)) <= 2
+
+
 def test_a_pause_starts_a_new_phrase():
     lines = cut.phrases(said("wait for it", 1) + said("there it is", 4))
     assert [t for t, _, _ in lines] == ["wait for it", "there it is"]

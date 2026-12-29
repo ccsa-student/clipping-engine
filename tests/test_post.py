@@ -38,7 +38,7 @@ def listed(start, rate, **clip):
 
 
 @pytest.mark.parametrize("timecode, rate, frame", [("", 30, 0), ("01:00:00:00", 25, 90000), ("00:00:59;29", 30, 1799), ("00:01:00;02", 30, 1800), ("00:10:00;00", 30, 17982),
-                                                   ("01:00:00;00", 30, 107892), ("00:01:00;04", 60, 3600), ("01:00:00;00", 60, 215784)])
+                                                   ("01:00:00;00", 30, 107892), ("00:01:00;04", 60, 3600), ("01:00:00;00", 60, 215784), ("10:15:20:110", 120, 4430510)])
 def test_a_cameras_timecode_is_turned_into_a_frame_number_and_back(timecode, rate, frame):
     assert post.first(timecode, rate) == frame
     assert post.label(frame, rate, ";" in timecode) == (timecode or "00:00:00:00")
@@ -46,6 +46,20 @@ def test_a_cameras_timecode_is_turned_into_a_frame_number_and_back(timecode, rat
 
 def test_the_cut_list_counts_from_the_cameras_own_timecode():
     assert "10:16:21:13 10:16:23:13 00:00:00:00 00:00:02:00" in listed(61.5, 30, **CAMERA | {"timecode": "10:15:20:00"})[3]
+
+
+@pytest.mark.parametrize("fps, rate", [(119.88, 120000 / 1001), (239.76, 240000 / 1001), (47.95, 48000 / 1001), (48, 48), (100, 100), (120, 120), (29.6, 30000 / 1001)])
+def test_a_camera_is_counted_at_the_rate_it_was_built_for(fps, rate):
+    assert post.counted({"fps": fps}) == rate
+
+
+def test_slow_motion_is_cut_where_its_own_frame_numbers_say():
+    assert "00:09:59:12 00:10:01:12" in listed(600, 30, fps=119.88)[3]
+    assert "10:16:10:26 10:16:12:26" in listed(50, 30, fps=119.88, timecode="10:15:20:110")[3]
+
+
+def test_a_recording_that_crosses_midnight_starts_again_at_nought():
+    assert "23:59:59:00 00:00:01:00" in listed(1, 30, fps=30, timecode="23:59:58:00")[3]
 
 
 def test_the_cut_list_says_where_a_camera_skips_numbers():
