@@ -19,10 +19,12 @@ by_hand:
 ---
 # Campaign brief - fill this in from the campaign page
 
+The settings stay between the two lines of `---` at the top. The run stops and says so if one is misspelled or in there twice, and otherwise starts by listing what it understood.
+
 | Setting | What it does |
 |---|---|
 | `platforms` | only these are made |
-| `seconds` | shortest and longest video the campaign accepts |
+| `seconds` | shortest and longest video the campaign accepts, `[7, 60]`. One number is the longest |
 | `sources` | words a clip's file name must contain. Blank allows any |
 | `hashtags`, `mentions`, `say` | must be in the post text. The first two are added for you |
 | `disclosure` | opens the post text and stays on screen. Blank it only if nobody pays you or gives you anything. `#ad` and `Advertisement` are plain; `#sp`, `#collab` and a thank-you are not |

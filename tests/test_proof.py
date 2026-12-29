@@ -89,6 +89,12 @@ def test_talk_without_captions_is_mentioned():
     assert proof.unsaid("reel", [{"clip": "a.mp4", "start": 60, "end": 65, "says": "Hello"}, {"clip": "a.mp4", "start": 70, "end": 75, "says": ""}], clips) == []
 
 
+def test_every_bleep_is_listed_for_somebody_to_listen_to():
+    parts = [{"pick": 0, "from": 60, "frames": 90, "at": 0}, {"pick": 1, "from": 10, "frames": 300, "at": 90}]
+    told = proof.bleeped("reel", {0: [], 1: [(12.0, 12.4), (25.0, 25.2)]}, parts, 30)
+    assert told == ["reel: listen to the bleep at 0:05. The end of the word may still be heard."]
+
+
 def test_only_the_named_sources_are_allowed():
     brief = post.BRIEF | {"sources": ["caleb"]}
     assert broken(proof.sources(["Caleb Hammer ep 12.mp4"], brief)) == []

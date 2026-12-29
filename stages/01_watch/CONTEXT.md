@@ -15,7 +15,7 @@ Do NOT load: the other stages' contracts, other runs.
 3. Run `python _tools/clip.py {clips or folder} --shape {reel or clips} --until watch`. The first line it prints is the new run's folder.
 
 ## Outputs
-- `{clip}.txt` -> `runs/{run}/01_watch/`: one sentence per line, with its time
+- `{clip}.txt` -> `runs/{run}/01_watch/`: one sentence per line, with the times to cut it at. In between, markers made while recording, and where it is loud while nobody talks: a laugh, a cheer, a crash
 - `{clip}.json` -> the same place: every word with its time, and the loudness. For the program, not for reading
 
 ## Check

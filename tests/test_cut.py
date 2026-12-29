@@ -167,11 +167,43 @@ def test_words_to_bleep_are_starred_in_any_text():
 def test_a_bleep_covers_the_word_whether_it_was_misheard_or_cleaned_up():
     clips = {"a.mp4": clip(said("that dam thing is damn loud"))}
     moment = pick(1, 4, "that damn thing is d*mn loud")
-    assert [start for start, _ in cut.rude(moment, clips, ["damn"])] == [1.4, 2.6]
+    assert [start for start, _ in cut.rude(moment, clips, ["damn"])] == [1.25, 2.45]
+
+
+def test_a_word_to_bleep_right_before_or_after_the_moment_is_covered_too():
+    clips = {"a.mp4": clip(said("oh damn that is so damn loud"))}
+    assert cut.rude(pick(1.8, 2.98, "that is so"), clips, ["damn"]) == [(1.25, 1.93), (2.85, 3.53)]
 
 
 def test_a_word_taken_out_of_the_captions_stays_out():
     assert cut.fitted({"start": 0, "end": 3.9, "says": "two four", "says_for": [0, 3.9]}, COUNTED) == "two four"
+
+
+def test_words_written_for_where_a_moment_was_moved_to_are_kept():
+    said = "one two three four five six seven eight".split()
+    clip = {"words": [Word(w, i, i + 0.9, 1.0) for i, w in enumerate(said)]}
+    assert cut.fitted({"start": 2, "end": 7.9, "says": "Three, four, 5 six seven eight.", "says_for": [0, 4.9]}, clip) == "Three, four, 5 six seven eight."
+
+
+@pytest.mark.parametrize("start, end, says, before, kept", [
+    (0, 9.9, "we went to the", [0, 3.9], "we went to the store and the car was gone"),
+    (2, 3.9, "store 4", [0, 9.9], "store 4"),
+])
+def test_corrected_words_survive_a_moment_made_longer_and_rewritten_ones_a_shorter_one(start, end, says, before, kept):
+    text = "we went to a store and the car was gone" if start == 0 else "we went store for a car that was long gone"
+    heard = {"words": [Word(w, i, i + 0.9, 1.0) for i, w in enumerate(text.split())]}
+    assert cut.fitted({"start": start, "end": end, "says": says, "says_for": before}, heard) == kept
+
+
+def test_words_written_for_a_part_nobody_talks_in_stay_when_it_moves():
+    assert cut.fitted({"start": 3, "end": 7, "says": "look at this jump", "says_for": [2, 6.01]}, {"words": []}) == "look at this jump"
+
+
+def test_a_word_to_bleep_is_starred_beside_a_word_that_was_added():
+    clips = {"a.mp4": clip(said("what the hell now"))}
+    picks = [pick(1, 3, "what the hell yeah now")]
+    parts = cut.timeline(picks, [[shot(1)]], clips, FPS)
+    assert "hell" not in " ".join(l["text"] for l in cut.captions(picks, parts, clips, FPS, banned=["hell"]))
 
 
 def test_title_shows_first_and_captions_follow_the_shot_they_are_in():

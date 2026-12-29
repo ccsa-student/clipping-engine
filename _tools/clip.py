@@ -20,24 +20,26 @@ if __name__ == "__main__" and Path(sys.prefix) != HOME / "venv":
 import cv2
 import numpy as np
 
-from clipper import cover, cut, frame, look, media, pick, post, proof, render, watch
-from clipper.notes import read, settings, write
+from clipper import cover, cut, frame, look, media, pick, post, proof, render, signals, watch
+from clipper.notes import read, seconds, settings, write
 
 RUNS = ROOT / "runs"
 PARTS = HOME / "parts"
 VIDEO = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi", ".ts", ".flv"}
 STAGES = ["watch", "pick", "frame", "render", "post"]
 APPS = {"instagram": "reels", "instagram reels": "reels", "youtube": "shorts", "youtube shorts": "shorts"}
+LENGTHS = {"s", "sec", "secs", "second", "seconds", "from", "between", "to", "and", "up", "at", "most", "max", "maximum"}
 BY_HAND = {"score": 0, "why": "chosen by hand", "title": ""}
 PICKS_NOTE = """# The order here is the order in the video. Change it, delete a pick, or move one up from runners_up.
-# start, end: seconds into the clip, or minutes:seconds. Move them and the captions follow.
-# A moment of your own needs only: - {clip: name.mp4, start: 12.5, end: 20}
-# says: what the captions show, so correct misheard words here. says_for: the times it was written for, leave them.
+# start, end: the first and the last words said, or the time: seconds into the clip, or minutes:seconds. Move them and the captions follow.
+# A moment of your own needs only: - {clip: name.mp4, start: "nobody tells you this", end: "and that was it"} or - {clip: name.mp4, start: 12.5, end: 1:20}
+# says: what the captions show, so correct misheard words here. says_for: the times it was written for. Delete it if you write says anew after moving start or end.
 # title: words on screen for the first 3.5 seconds, blank for none. layout: auto, or one of the names in _shared/framing.md.
 """
 FRAMES_NOTE = """# crops: left, top, width and height in the clip's own pixels, one line per panel from top to bottom.
 # moves: when the crop slides, and to which left edge. title and text: how far down the words sit, out of 1920.
-# Changing a pick's clip, start, end or layout in picks.yaml frames that pick again and drops the edits made to it here.
+# made_from: the recording these crops were made for, leave it.
+# Changing a pick's clip, start, end or layout in picks.yaml frames that pick again and drops the edits made to it here. So does exporting its clip again.
 """
 POSTS_NOTE = """# Blank means automatic. text and title: the video's opening line, so write your own before posting. title: YouTube only.
 # For several lines, write |- after text: and put the lines below it, further in.
@@ -49,17 +51,45 @@ def stamp(file):
     return [file.stat().st_size, file.stat().st_mtime_ns]
 
 
+def cornered(name, found, key):
+    if not (corner := look.corner(found[key])):
+        raise SystemExit(f"{name}: {key} is {found[key]}. It takes {', '.join(look.CORNERS)}")
+    return found | {key: corner}
+
+
 def brand():
-    return settings(ROOT / "_shared" / "brand.md", post.BRAND)
+    return cornered("brand.md", settings(ROOT / "_shared" / "brand.md", post.BRAND), "mark_at")
+
+
+def amounts(typed):
+    return [seconds(n) for n in re.findall(r"\d+(?::\d\d(?!\d))*(?:\.\d+)?", str(typed))]
+
+
+def lasting(name, typed):
+    span, words = amounts(typed), set(re.findall(r"[a-z]+|\+", str(typed).lower()))
+    if typed and (words - LENGTHS or not 0 < len(span) < 3 or span != sorted(span)):
+        raise SystemExit(f"{name}: seconds is {typed}. Write the shortest and the longest, such as [7, 60]")
+    return [1, *span][-2:] if span else []
+
+
+def terms_in(note):
+    terms = cornered(note.name, settings(note, post.BRIEF), "watermark_at")
+    rate, span = amounts(str(terms["per_1000_views"]).replace(",", ".")), lasting(note.name, terms["seconds"])
+    paid = amounts(re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", str(terms["payout"])))
+    platforms = [APPS.get(p.lower(), p.lower()) for p in terms["platforms"]]
+    if unknown := [p for p in platforms if p not in look.platforms()]:
+        raise SystemExit(f"{note.name}: {', '.join(unknown)} is not one of {', '.join(look.platforms())}")
+    return terms | {"platforms": platforms, "seconds": span, "payout": paid, "per_1000_views": sum(rate[:1])}
 
 
 def brief(run):
-    terms = settings(run / "brief.md", post.BRIEF)
-    span, paid, rate = ([float(n) for n in re.findall(r"\d+(?:\.\d+)?", str(terms[k]))] for k in ("seconds", "payout", "per_1000_views"))
-    platforms = [APPS.get(p.lower(), p.lower()) for p in terms["platforms"]]
-    if unknown := [p for p in platforms if p not in look.platforms()]:
-        raise SystemExit(f"brief.md: {', '.join(unknown)} is not one of {', '.join(look.platforms())}")
-    return terms | {"platforms": platforms, "seconds": [1, *span][-2:] if span else [], "payout": paid, "per_1000_views": sum(rate[:1])}
+    return terms_in(run / "brief.md")
+
+
+def understood(terms):
+    def told(value):
+        return ", ".join(map(told, value)) if isinstance(value, list) else value if isinstance(value, str) else f"{value:g}"
+    return [f"{k}: {told(v)}" for k, v in terms.items() if v != post.BRIEF[k] and k != "by_hand"]
 
 
 def readable(video):
@@ -77,6 +107,9 @@ def start(files, shape, terms=None):
         raise SystemExit(f"Two clips share the name {', '.join(twins)}. Rename one." if twins else "No video files there.")
     beside = [(f if f.is_dir() else f.parent) / "brief.md" for f in files]
     terms = terms or next((b for b in beside if b.exists()), None)
+    if terms and not terms.is_file():
+        raise SystemExit(f"{terms} is not there.")
+    logo = terms and terms.parent / terms_in(terms)["watermark"]
     name = re.sub(r"[^a-z0-9]+", "-", files[0].stem.lower())[:40].strip("-") or "clips"
     run = RUNS / f"{date.today()}-{name}"
     while run.exists():
@@ -84,12 +117,22 @@ def start(files, shape, terms=None):
     write(run / "run.yaml", {"shape": shape, "clips": [str(v) for v in videos]})
     if terms:
         shutil.copy(terms, run / "brief.md")
-        if (logo := terms.parent / brief(run)["watermark"]).is_file():
+        if logo.is_file():
             shutil.copy(logo, run / logo.name)
     return run
 
 
+def dated(run):
+    note = run / "03_frame" / "frames.yaml"
+    frames = read(note) if note.exists() else []
+    if any("made_from" not in f for f in frames):
+        heard = {f["pick"]["clip"]: run / "01_watch" / f"{f['pick']['clip']}.json" for f in frames}
+        stamps = {name: json.loads(file.read_text("utf-8")).get("stamp") for name, file in heard.items() if file.exists()}
+        write(note, [{"pick": f["pick"], "made_from": stamps.get(f["pick"]["clip"])} | f for f in frames], FRAMES_NOTE)
+
+
 def watched(run):
+    dated(run)
     clips = {}
     for file in map(Path, read(run / "run.yaml")["clips"]):
         note = run / "01_watch" / f"{file.name}.json"
@@ -99,26 +142,29 @@ def watched(run):
         if not clip or file.exists() and clip.get("stamp", stamp(file)) != stamp(file):
             print(f"  watching {file.name}")
             note.parent.mkdir(exist_ok=True)
-            (run / "03_frame" / "frames.yaml").unlink(missing_ok=True)
             clip = watch.watch(file, brand()["names"]) | {"stamp": stamp(file)}
-            told = [f"{proof.clock(s[0].start)}  {' '.join(w.text for w in s)}" for s in pick.sentences(clip["words"])]
-            note.with_suffix(".txt").write_text("\n".join(told) or "Nobody speaks in this clip.", "utf-8")
+            note.with_suffix(".txt").write_text("\n".join(pick.transcript(clip)), "utf-8")
             note.write_text(json.dumps(clip, ensure_ascii=False), "utf-8")
         clips[file.name] = clip | {"file": str(file), "words": [watch.Word(*w) for w in clip["words"]]}
     return clips
 
 
-def seconds(typed):
-    try:
-        return sum(float(part) * 60 ** i for i, part in enumerate(reversed(str(typed).split(":"))))
-    except ValueError:
-        return -1
+def edges(p, clip):
+    start, end, words = seconds(p.get("start")), seconds(p.get("end")), clip["words"]
+    if start < 0 and (found := cut.places(words, p.get("start"))):
+        if len(found) > 1:
+            told = ", ".join(proof.clock(words[first].start) for first, _ in found)
+            raise SystemExit(f"picks.yaml: {p['start']} is said at {told} in {p['clip']}. Write more of it, or its time")
+        start = pick.room(clip, *found[0])[0]
+    if end < 0 and (found := [f for f in cut.places(words, p.get("end")) if words[f[0]].start >= start]):
+        end = pick.room(clip, *found[0])[1]
+    return start, min(end, clip["duration"])
 
 
 def settled(p, clips):
     if p.get("clip") not in clips:
         raise SystemExit(f"picks.yaml: {p.get('clip')} is not one of this run's clips")
-    start, end, layout = seconds(p.get("start")), min(seconds(p.get("end")), clips[p["clip"]]["duration"]), p.get("layout") or "auto"
+    (start, end), layout = edges(p, clips[p["clip"]]), p.get("layout") or "auto"
     if not 0 <= start < end:
         raise SystemExit(f"picks.yaml: {p['clip']} from {p.get('start')} to {p.get('end')} is not a moment in it")
     if layout not in frame.LAYOUTS:
@@ -127,35 +173,54 @@ def settled(p, clips):
     return p | {"says": cut.fitted(p, clips[p["clip"]])}
 
 
+def wanted(run):
+    shape, asked = read(run / "run.yaml")["shape"], brief(run)["seconds"]
+    want = pick.guide()[shape]
+    length, span = want["seconds"], want["moment"]
+    if asked and shape == "reel":
+        length = min(length, asked[1])
+        span = [min(s, length) for s in span]
+    elif asked:
+        both = [max(span[0], asked[0]), min(span[1], asked[1])]
+        span = both if both[0] < both[1] else asked
+    return length, span, want["count"]
+
+
 def picked(run):
     note, clips = run / "02_pick" / "picks.yaml", watched(run)
     if not note.exists():
-        shape, asked = read(run / "run.yaml")["shape"], brief(run)["seconds"]
-        want = pick.guide()[shape]
-        length, span = want["seconds"], want["moment"]
-        if asked and shape == "reel":
-            length = min(length, asked[1])
-            span = [min(s, length) for s in span]
-        elif asked:
-            both = [max(span[0], asked[0]), min(span[1], asked[1])]
-            span = both if both[0] < both[1] else asked
-        write(note, pick.moments(list(clips.values()), length, span, want["count"]), PICKS_NOTE)
+        marked = [clip | {"signals": signals.beside(clip["file"], clip["duration"])} for clip in clips.values()]
+        write(note, pick.moments(marked, *wanted(run)), PICKS_NOTE)
     picks = [settled(p, clips) for p in read(note, typed=True)["picks"] or []]
     if not picks:
         raise SystemExit("picks.yaml has no moments. Add one, or delete the file to have them chosen again.")
     return picks
 
 
+def chosen(run):
+    clips, picks, asked, whole = watched(run), picked(run), brief(run)["seconds"], 0
+    _, (short, long), _ = wanted(run)
+    for i, p in enumerate(picks, 1):
+        lasts = sum(b - a for a, b in pick.pieces(clips[p["clip"]], p["start"], p["end"]))
+        whole += lasts
+        usual = "" if short - 0.5 < lasts < long + 0.5 else f", {short:g} to {long:g} is usual"
+        print("  ".join(filter(None, [f"  {i}. {lasts:.1f} s{usual}", f"{p['clip']} {proof.clock(p['start'])}", p["title"] and f"[{p['title']}]", p["says"]])))
+    all_of_it = f"{whole:.1f} s in all" if read(run / "run.yaml")["shape"] == "reel" else "each is a video of its own"
+    print(f"  {all_of_it}" + (f", the brief asks for {asked[0]:g} to {asked[1]:g}" if asked else ""))
+
+
 def framed(run):
     note, clips, picks = run / "03_frame" / "frames.yaml", watched(run), picked(run)
     keys = [{k: p[k] for k in ("clip", "start", "end", "layout")} for p in picks]
-    known = {repr(f["pick"]): f for f in read(note)} if note.exists() else {}
+    made_from = {name: clip.get("stamp") for name, clip in clips.items()}
+    kept = read(note) if note.exists() else []
+    known = {repr(f["pick"]): f for f in kept if f["pick"]["clip"] in clips and f["made_from"] == made_from[f["pick"]["clip"]]}
     fresh = [k for k in keys if repr(k) not in known]
 
     def one_clip(name):
         print(f"  framing {name}")
         mine = [k for k in fresh if k["clip"] == name]
-        return [{"pick": k, "shots": shots} for k, shots in zip(mine, frame.frames(clips[name], mine))]
+        return [{"pick": k, "made_from": made_from[name], "shots": shots} for k, shots in zip(mine, frame.frames(clips[name], mine))]
     with ThreadPoolExecutor(3) as pool:
         known |= {repr(f["pick"]): f for made in pool.map(one_clip, dict.fromkeys(k["clip"] for k in fresh)) for f in made}
     frames = [known[repr(k)] for k in keys]
@@ -223,7 +288,8 @@ def compose(run, picks, shots, clips):
         texts[name] = cut.events(parts, lines, [p["title"] for p in picks], fps, always, own["closing"])
     return {"fps": fps, "parts": parts, "texts": texts, "subtitles": cut.captions(picks, parts, clips, fps, banned=own["bleep"]),
             "rude": {i: cut.rude(p, clips, own["bleep"]) for i, p in enumerate(picks)},
-            "made_from": [clips[p["clip"]].get("stamp") for p in picks] + [stamp(Path(t)) for _, t, _ in always if look.is_picture(t)]}
+            "made_from": [clips[p["clip"]].get("stamp") for p in picks] + [stamp(Path(t)) for _, t, _ in always if look.is_picture(t)]
+            + [media.to_sdr() for p in picks if clips[p["clip"]]["hdr"]]}
 
 
 def only(folder, names):
@@ -288,7 +354,7 @@ def posted(run):
             lines += [(not (lost := proof.missing(p, words)), f"{p['name']} font has every letter" + (f" except {lost}" if lost else ""))]
             by_hand += proof.low(p, events, plan["fps"])
         (out / "post.md").write_text("\n".join(f"# {t['name']}\n\n" + f"Title: {t['title']}\n\n" * bool(t["title"]) + f"{t['text']}\n" for t in told), "utf-8")
-        by_hand += proof.soft(plan["parts"]) + proof.unsaid(name, picks, clips)
+        by_hand += proof.soft(plan["parts"]) + proof.unsaid(name, picks, clips) + proof.bleeped(name, plan["rude"], plan["parts"], plan["fps"])
         checked[name] = lines
         shown.append({"name": name, "seconds": round(clean["duration"], 1), "posts": told, "picks": picks, "checks": lines})
     write(note, posts, POSTS_NOTE)
@@ -312,9 +378,9 @@ def main():
     run = told.what[0].resolve() if (told.what[0] / "run.yaml").exists() else start(told.what, told.shape, told.brief)
     print(run.relative_to(ROOT) if run.is_relative_to(ROOT) else run)
     if (run / "brief.md").exists():
-        print("  held to brief.md")
+        print("\n    ".join(["  held to brief.md", *understood(brief(run))]))
     marks(run, brand(), brief(run))
-    for name, stage in zip(STAGES, [watched, picked, storyboard, rendered, posted]):
+    for name, stage in zip(STAGES, [watched, chosen, storyboard, rendered, posted]):
         print(name)
         stage(run)
         if name == told.until:

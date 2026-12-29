@@ -25,11 +25,13 @@ One target was added by the owner during pass 3: about 90% of words landing clos
 - White Shorts text on a pale wall is hard to read. That is how the app's own default looks.
 - A cut or a dissolve in the original can leave half a second of something else at the start of a moment.
 - One quick word on its own can flash by in a fifth of a second.
-- The longest clip tried was 13 minutes. Streams of two or three hours are untested.
-- Nobody has looked at the results inside the apps, imported a cut list into Premiere or Resolve, or run this on a Mac.
+- The longest clip tried was 13 minutes. Choosing from the transcript of a three-hour one takes the program about ten seconds, but listening to and framing one is untested.
+- Nobody has looked at the results inside the apps, imported a cut list into Premiere or Resolve, or run this on a Mac. The way HDR clips are read there was tried on Linux only.
 - Somebody who turns right away from the camera is not seen as a face, so for a second or two they can sit at the edge of the crop.
 - Languages written without spaces, such as Japanese, Chinese and Thai, come out as one endless word, so they get no usable captions.
 - The program hears loudness and wording. It does not get a joke. [02_pick](../stages/02_pick/CONTEXT.md) is where somebody who does should look.
+- A moment is one unbroken stretch. A dull sentence in the middle of a good story cannot be taken out.
+- Whether the moments chosen now do better once they are posted, nobody has measured.
 
 ## What each pass changed
 
@@ -144,3 +146,32 @@ A reviewer who had not seen the code fed it what real people have: odd file name
 | the ad label could not be read on a pale wall in Shorts | it is a little larger and has an outline | 17 |
 | small recordings were enlarged more than they had to be | the tallest crop there is, and no closer | 4 |
 | one clip peaked at -0.8 dBTP once it was packed | the limiter leaves more room | 23 |
+
+### Pass 11 - a review of the whole program, and choosing by what is said
+
+| Off | Now | Line |
+|---|---|---|
+| with Python 3.15 the setup stopped in the middle, because the speech model has no version for it | it takes 3.12 to 3.14, and says so before it installs anything | 21 |
+| a misspelled setting in a brief was ignored, so a rule was never checked | the run stops and names it, and otherwise lists what it understood | 17 |
+| `- #podcast` on a line of its own, `[no]`, "at least 30" and "Top Right" were dropped or read as something else | read as meant, or refused with what to write instead | 17 |
+| exporting one clip again threw away the crops set by hand for all of them | only that clip is framed again | 22 |
+| HDR clips came out darker than on the phone, and on a Mac with ffmpeg from Homebrew not at all | white and skin are as bright as in an ordinary clip, and it no longer takes an ffmpeg with `zscale` if it is version 8 or newer | 1 |
+| a bleep could let the first or last sound of the word through | it starts 0.15 s before the word and ends 0.15 s after it, covers a word cut off at the edge of a moment, and `check.md` lists each one to listen to | 18 |
+| words taken for `yes` or `no` in the word lists never counted, and any loud speech counted as a reaction | they count, and a reaction is something loud while nobody talks | 13 |
+| the agent was told to read only the lines around the program's own choice | it reads everything, nominates, asks each moment six yes or no questions, moves the edges, compares what is left, and writes down why | 13 |
+| a moment could only be given in seconds, which nobody can read off a transcript | its first and last words will do | 13 |
+| what viewers and the person recording had already marked was not used | markers in the recording stand in the transcript, and a `signals.csv` next to the clip counts | 13 |
+| moving a moment and writing its words anew doubled the captions | they are kept as written | 13 |
+| a banned word showed in the captions if a word was added behind it | it is starred | 18 |
+| the program liked to end on an interviewer's question, before the answer | a question is no ending | 13 |
+| "just make it" left the choice to the program even with an agent there | the agent chooses, then runs the rest in one go | 13 |
+
+The choosing was tried on the transcripts of three public podcasts of about an hour (Chain of Thought, chainofthought.show, episodes 26, 45 and 58, CC BY 4.0). Three choices of five moments each: the program alone, an agent with the old instructions, an agent with the new ones. Two judges per episode, language models too, read them unlabelled, one in each order, and said which moments they would post.
+
+| Chosen by | Would be posted, of 30 votes | Best set |
+|---|---|---|
+| the program alone | 0 | 0 of 6 |
+| an agent, old instructions | 18 | 2 of 6 |
+| an agent, new instructions | 22 | 4 of 6 |
+
+So letting an agent read is what matters most. The new instructions are ahead by little, on few episodes, with judges that are the same kind of thing as the agent. The program had less to go on than usual, because a transcript has no loudness. Three lines of the table came out of this trial, the ones on doubled captions, ending on a question and "just make it", and so did some wording in 02_pick. The trial was not run again with them.
