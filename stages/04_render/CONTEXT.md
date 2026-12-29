@@ -20,7 +20,7 @@ Do NOT load: the transcripts, `_shared/picking.md`, `_shared/framing.md`.
 In `runs/{run}/04_render/{video}/`, where `{video}` is `reel`, or `clip-1`, `clip-2` and so on:
 - `tiktok.mp4`, `reels.mp4`, `shorts.mp4`: with that app's own style of words on them
 - `clean.mp4`, `captions.srt`: no words, for adding them inside an app
-- `cutlist.edl`: the cuts, for Premiere or Resolve
+- `premiere.otio`, `resolve.otio`: the cuts, for opening in that editor. They hold the clips' places on this computer. `cutlist.edl`: the same for versions that cannot read those. It asks for a frame rate, and the title says which
 
 ## Check
 Play one version from start to end with the sound on. No word is cut off, the captions say what is said, and the first two seconds make you want the third. (The technical list is checked by script in the next stage.)

@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from clipper import look, post
@@ -16,7 +18,7 @@ def test_subtitles_are_numbered_and_timed():
 def test_the_cut_list_names_each_source_and_where_it_lands():
     parts = [{"clip": "a.mp4", "from": 61.5, "frames": 45, "at": 0}, {"clip": "b.mp4", "from": 0, "frames": 30, "at": 45}]
     lines = post.edl("reel", parts, 30, {"a.mp4": {"fps": 30}, "b.mp4": {"fps": 25}}).splitlines()
-    assert lines[:2] == ["TITLE: reel", "FCM: NON-DROP FRAME"]
+    assert lines[:2] == ["TITLE: reel 30 fps", "FCM: NON-DROP FRAME"]
     assert lines[3] == "001  AX       AA/V  C        00:01:01:15 00:01:03:00 00:00:00:00 00:00:01:15"
     assert lines[4] == "* FROM CLIP NAME: a.mp4"
     assert lines[5].startswith("002  AX") and lines[5].endswith("00:00:01:15 00:00:02:15")
@@ -25,6 +27,74 @@ def test_the_cut_list_names_each_source_and_where_it_lands():
 def test_the_cut_list_counts_frames_the_way_a_camera_does():
     line = post.edl("reel", [{"clip": "a.mp4", "from": 3600, "frames": 30, "at": 0}], 30, {"a.mp4": {"fps": 29.971}}).splitlines()[3]
     assert "00:59:56:12 00:59:57:12" in line
+
+
+CAMERA = {"file": "/films/A 1.mov", "fps": 29.97, "duration": 600, "sound": True, "timecode": "10:15:20;00"}
+SCREEN = {"file": "/films/b.mp4", "fps": 60, "duration": 90, "sound": False, "timecode": ""}
+
+
+def listed(start, rate, **clip):
+    return post.edl("reel", [{"clip": "a.mp4", "from": start, "frames": 2 * rate, "at": 0}], rate, {"a.mp4": SCREEN | clip}).splitlines()
+
+
+@pytest.mark.parametrize("timecode, rate, frame", [("", 30, 0), ("01:00:00:00", 25, 90000), ("00:00:59;29", 30, 1799), ("00:01:00;02", 30, 1800), ("00:10:00;00", 30, 17982),
+                                                   ("01:00:00;00", 30, 107892), ("00:01:00;04", 60, 3600), ("01:00:00;00", 60, 215784)])
+def test_a_cameras_timecode_is_turned_into_a_frame_number_and_back(timecode, rate, frame):
+    assert post.first(timecode, rate) == frame
+    assert post.label(frame, rate, ";" in timecode) == (timecode or "00:00:00:00")
+
+
+def test_the_cut_list_counts_from_the_cameras_own_timecode():
+    assert "10:16:21:13 10:16:23:13 00:00:00:00 00:00:02:00" in listed(61.5, 30, **CAMERA | {"timecode": "10:15:20:00"})[3]
+
+
+def test_the_cut_list_says_where_a_camera_skips_numbers():
+    lines = post.edl("reel", [{"clip": n, "from": 61.5, "frames": 60, "at": at} for n, at in (("a", 0), ("b", 60), ("a", 120))], 30, {"a": CAMERA, "b": SCREEN}).splitlines()
+    assert [line for line in lines if line.startswith("FCM")] == [f"FCM: {kind}DROP FRAME" for kind in ("NON-", "", "NON-", "")]
+    assert "10:16:21;15 10:16:23;15 00:00:00:00 00:00:02:00" in next(line for line in lines if line.startswith("001"))
+    assert "00:01:01:15 00:01:03:15 00:00:02:00 00:00:04:00" in next(line for line in lines if line.startswith("002"))
+
+
+@pytest.mark.parametrize("fps, rate", [(60, 30), (50, 25), (30, 30), (24, 24)])
+def test_the_cut_list_says_its_rate_and_stays_within_what_editors_offer(fps, rate):
+    lines = listed(61 + (rate - 1) / rate, fps)
+    assert lines[0] == f"TITLE: reel {rate} fps"
+    assert f"00:01:01:{rate - 1} 00:01:03:{rate - 1} 00:00:00:00 00:00:02:00" in lines[3]
+
+
+def test_cuts_on_odd_frames_leave_no_hole_in_a_list_at_half_the_rate():
+    parts = [{"clip": "a", "from": 10, "frames": n, "at": at} for n, at in ((61, 0), (61, 61), (1, 122), (60, 123))]
+    cuts = [line.split()[4:] for line in post.edl("reel", parts, 60, {"a": SCREEN}).splitlines() if line[:3].isdigit()]
+    assert [c[3] for c in cuts[:-1]] == [c[2] for c in cuts[1:]] and all(c[2] < c[3] for c in cuts)
+    assert cuts[-1][3] == "00:00:03:02"
+
+
+def timeline(parts, fps, clips={"a": CAMERA, "b": SCREEN}):
+    return json.loads(post.otio("reel", parts, fps, clips, lambda file: f"at {file}"))
+
+
+def span(cut):
+    start, long = cut["source_range"]["start_time"], cut["source_range"]["duration"]
+    return start["value"], long["value"], round(start["rate"], 3)
+
+
+def test_the_timeline_file_counts_each_clip_at_its_own_rate_from_its_own_timecode():
+    made = timeline([{"clip": "a", "from": 4, "frames": 60, "at": 0}, {"clip": "b", "from": 10, "frames": 60, "at": 60}], 30)
+    picture, sound = made["tracks"]["children"]
+    first, second = picture["children"]
+    begin = post.first("10:15:20;00", 30)
+    assert span(first) == (begin + 120, 60, 29.97) and span(second) == (600, 120, 60)
+    media = first["media_references"]["DEFAULT_MEDIA"]
+    assert media["target_url"] == "at /films/A 1.mov" and media["available_range"]["start_time"]["value"] == begin
+    assert media["available_range"]["duration"]["value"] == 17982
+    assert (picture["kind"], sound["kind"]) == ("Video", "Audio")
+    assert [c["OTIO_SCHEMA"] for c in sound["children"]] == ["Clip.2", "Gap.1"] and span(sound["children"][1])[1] == 120
+
+
+def test_a_long_timeline_of_mixed_rates_does_not_drift():
+    parts = [{"clip": "ab"[i % 2], "from": i, "frames": 47, "at": 47 * i} for i in range(200)]
+    cuts = timeline(parts, 30)["tracks"]["children"][0]["children"]
+    assert sum(long / c["source_range"]["duration"]["rate"] for c in cuts for _, long, _ in [span(c)]) == pytest.approx(47 * 200 / 30, abs=0.02)
 
 
 def test_an_untouched_post_starts_from_the_opening_line():

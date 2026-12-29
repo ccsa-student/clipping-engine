@@ -119,6 +119,12 @@ def test_an_ffmpeg_that_cannot_read_a_phone_clip_is_said_plainly(monkeypatch):
         media.colour({"hdr": True})
 
 
+@pytest.mark.parametrize("name, timecode", [("a.mov", "10:15:20;02"), ("b.mov", "10:15:20:02"), ("c.mxf", "01:00:00:00"), ("d.mp4", "")])
+def test_a_cameras_timecode_is_read(name, timecode, tmp_path):
+    media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30000/1001:d=1", *["-timecode", timecode] * bool(timecode), tmp_path / name)
+    assert media.timecode(tmp_path / name) == timecode
+
+
 def test_a_recording_that_was_cut_off_still_has_a_length(tmp_path):
     path = tmp_path / "crashed.mkv"
     path.write_bytes(media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=3", "-f", "matroska", "-"))

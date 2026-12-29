@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import cv2
@@ -35,11 +36,60 @@ def run(tmp_path_factory):
 
 
 def test_a_run_leaves_every_file_a_creator_needs(run):
-    assert sorted(p.name for p in (run / "04_render" / "reel").iterdir()) == ["captions.srt", "clean.mp4", "cutlist.edl", "shorts.mp4", "tiktok.mp4"]
+    assert sorted(p.name for p in (run / "04_render" / "reel").iterdir()) == ["captions.srt", "clean.mp4", "cutlist.edl", "premiere.otio", "resolve.otio", "shorts.mp4", "tiktok.mp4"]
     assert sorted(p.name for p in (run / "05_post" / "reel").iterdir()) == ["post.md", "shorts-cover.jpg", "tiktok-cover.jpg"]
     assert (run / "05_post" / "check.md").read_text("utf-8").splitlines()[0] == "pass"
     assert "#ad Did you know this actually works?\n\n#Asked" in (run / "05_post" / "reel" / "post.md").read_text("utf-8")
     assert "__RUN__" not in (run / "05_post" / "review.html").read_text("utf-8")
+
+
+def test_each_editor_gets_the_path_to_the_clips_in_its_own_form(run):
+    talk = Path(clip.read(run / "run.yaml")["clips"][0])
+    for editor, link in (("premiere", talk.as_uri()), ("resolve", talk.as_posix())):
+        cuts = json.loads((run / "04_render" / "reel" / f"{editor}.otio").read_text("utf-8"))["tracks"]["children"][0]["children"]
+        assert {c["media_references"]["DEFAULT_MEDIA"]["target_url"] for c in cuts} == {link}
+
+
+def test_a_video_from_before_gets_the_new_files_without_being_rendered_again(run):
+    video, lists = run / "04_render" / "reel" / "tiktok.mp4", run / "04_render" / "reel" / "resolve.otio"
+    before = video.stat().st_mtime_ns
+    lists.unlink()
+    clip.rendered(run)
+    assert lists.exists() and video.stat().st_mtime_ns == before
+
+
+@pytest.fixture
+def told(run, monkeypatch, capsys):
+    def tell(*more):
+        monkeypatch.setattr(sys, "argv", ["clip.py", str(run), *more])
+        try:
+            clip.main()
+        except SystemExit as end:
+            return end.code, capsys.readouterr().out
+        return 0, capsys.readouterr().out
+    return tell
+
+
+def test_a_failed_check_ends_in_a_failure_after_the_page_is_open(run, told, monkeypatch):
+    opened, note = [], run / "brief.md"
+    monkeypatch.setattr(clip.webbrowser, "open", opened.append)
+    before = note.read_text("utf-8")
+    note.write_text(before.replace("disclosure:", "say: [a word nobody wrote]\ndisclosure:"), "utf-8")
+    code, out = told("--open")
+    note.write_text(before, "utf-8")
+    assert code == 1 and "fail:" in out and len(opened) == 1
+    assert told()[0] == 0
+
+
+def test_something_unexpected_is_said_in_a_sentence_and_kept_for_whoever_mends_it(run, told, monkeypatch):
+    def broken(run):
+        raise RuntimeError("first line\nthe disk is full\n")
+    with monkeypatch.context() as now:
+        now.setattr(clip, "storyboard", broken)
+        code, out = told()
+    assert code == f"It stopped at frame. RuntimeError: the disk is full. The details are in {run / 'error.txt'}"
+    assert "Traceback" in (run / "error.txt").read_text("utf-8") and "in broken" in (run / "error.txt").read_text("utf-8")
+    assert told()[0] == 0 and not (run / "error.txt").exists()
 
 
 def test_the_storyboard_shows_every_shot_above_the_picture_it_was_cut_from(run, capfd):
@@ -463,6 +513,14 @@ def test_the_tool_finds_its_own_packages_whichever_python_starts_it():
         pytest.skip("this python has the packages already")
     told = subprocess.run([*bare, clip.__file__, "--help"], capture_output=True, text=True)
     assert "Clips in, vertical videos out." in told.stdout
+
+
+def test_an_install_that_was_stopped_halfway_is_asked_for_again(tmp_path):
+    own = tmp_path / ".clipping-engine" / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    own.parent.mkdir(parents=True)
+    shutil.copy(sys.executable, own)
+    told = subprocess.run([sys.executable, "-I", clip.__file__, "--help"], capture_output=True, text=True, env=os.environ | {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+    assert told.returncode == 1 and told.stderr.strip() == "Run setup/install.py first."
 
 
 def test_a_second_run_with_the_same_name_gets_its_own_folder(run):

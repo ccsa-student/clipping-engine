@@ -1,3 +1,4 @@
+import ctypes
 import json
 import os
 import re
@@ -14,7 +15,10 @@ import numpy as np
 from . import media
 
 HOME = Path.home() / ".clipping-engine" / "models"
+RATE = 16000
 HOP = 0.05
+STRETCH = 600
+REFUSED = []
 PUNCTUATED = "Hello, everyone. Shall we begin? Yes, let's go!"
 Word = namedtuple("Word", "text start end sure")
 
@@ -44,10 +48,28 @@ def settled(word, level):
                          end=(first + len(said) - tail) * HOP if tail >= 8 else word.end)
 
 
-def levels(audio, rate=16000):
+def levels(audio, rate=RATE):
     hop = round(rate * HOP)
     blocks = audio[:len(audio) // hop * hop].reshape(-1, hop)
     return np.rint(20 * np.log10(np.sqrt((blocks ** 2).mean(1)) + 1e-5)).astype(int).tolist()
+
+
+def pause(audio):
+    hop = round(RATE * HOP)
+    begin = max(len(audio) - 60 * RATE, len(audio) // 2) // hop
+    calm = np.convolve(levels(audio[begin * hop:]), np.ones(10), "valid")
+    return (begin + int(calm.argmin()) + 5) * hop
+
+
+def stretches(blocks):
+    kept = np.zeros(0, np.float32)
+    for block in blocks:
+        if len(kept):
+            at = pause(kept)
+            yield kept[:at]
+            kept = kept[at:]
+        kept = np.concatenate([kept, block])
+    yield kept
 
 
 def motion(clip):
@@ -56,22 +78,40 @@ def motion(clip):
     return [float(v) for v in re.findall(r"scd\.mafd=([\d.]+)", printed)]
 
 
-def has_card():
+def libraries():
     for folder in Path(sys.prefix).glob("Lib/site-packages/nvidia/*/bin"):
         os.environ["PATH"] = f"{folder}{os.pathsep}{os.environ['PATH']}"
-    import ctranslate2
-    return ctranslate2.get_cuda_device_count() > 0
+    for name in ("libcublasLt.so.12", "libcublas.so.12"):
+        for file in Path(sys.prefix).glob(f"lib/python*/site-packages/nvidia/cublas/lib/{name}"):
+            ctypes.CDLL(str(file))
+
+
+def has_card():
+    try:
+        libraries()
+        import ctranslate2
+        return ctranslate2.get_cuda_device_count() > 0
+    except (ImportError, OSError):
+        return False
 
 
 @cache
 def load(model, device, kind):
     os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
-    from faster_whisper import WhisperModel
-    return WhisperModel(model, device=device, compute_type=kind, download_root=str(HOME / "whisper"))
+    try:
+        from faster_whisper import WhisperModel
+    except (ImportError, OSError) as reason:
+        raise SystemExit(f"The speech model cannot be started ({reason}). Run setup/install.py again. "
+                         "Windows also needs `winget install Microsoft.VCRedist.2015+.x64` for it.")
+    try:
+        return WhisperModel(model, device=device, compute_type=kind, download_root=str(HOME / "whisper"))
+    except OSError as reason:
+        raise SystemExit(f"The speech model could not be downloaded from huggingface.co ({str(reason).strip().splitlines()[0]}). "
+                         "It is needed once. Check the connection and the space on the disk, then run this again.")
 
 
-def faster_whisper(audio, prompt, *setup):
-    found, info = load(*setup).transcribe(audio, word_timestamps=True, vad_filter=True, initial_prompt=prompt)
+def faster_whisper(audio, prompt, language, *setup):
+    found, info = load(*setup).transcribe(audio, language=language or None, word_timestamps=True, vad_filter=True, initial_prompt=prompt)
     return [(w.word, w.start, w.end, w.probability) for s in found for w in s.words], info.language
 
 
@@ -84,7 +124,7 @@ def openwhispr():
     return (servers[0], models[0]) if servers and models else None
 
 
-def dictate(server, model, audio, prompt):
+def dictate(server, model, audio, prompt, language):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -92,7 +132,7 @@ def dictate(server, model, audio, prompt):
     with tempfile.TemporaryDirectory() as folder:
         wav = Path(folder) / "speech.wav"
         media.ffmpeg("-f", "f32le", "-ar", 16000, "-ac", 1, "-i", "-", wav, feed=audio.tobytes())
-        running = subprocess.Popen([server, "--model", model, "--host", "127.0.0.1", "--port", str(port), "--language", "auto",
+        running = subprocess.Popen([server, "--model", model, "--host", "127.0.0.1", "--port", str(port), "--language", language or "auto",
                                     "--threads", str(os.cpu_count()), "-dtw", size, "-nfa"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -114,22 +154,33 @@ def dictated(answer):
     return parts
 
 
-def listen(audio, prompt):
-    if has_card():
+def listen(audio, prompt, language):
+    if not REFUSED and has_card():
         try:
-            return faster_whisper(audio, prompt, "large-v3-turbo", "cuda", "int8")
+            return faster_whisper(audio, prompt, language, "large-v3-turbo", "cuda", "int8")
         except (RuntimeError, ValueError) as reason:
+            REFUSED.append(reason)
             print(f"  the graphics card cannot be used here, so this takes longer ({reason})")
     if found := openwhispr():
-        return dictate(*found, audio, prompt)
-    return faster_whisper(audio, prompt, "small", "cpu", "int8")
+        return dictate(*found, audio, prompt, language)
+    return faster_whisper(audio, prompt, language, "small", "cpu", "int8")
+
+
+def heard(clip, prompt):
+    words, level, language, at = [], [], "", 0
+    for audio in stretches(media.blocks(clip, STRETCH, RATE)):
+        parts, language = listen(audio, prompt, language if words else "")
+        words += whole_words([(text, start + at, end + at, sure) for text, start, end, sure in parts])
+        level += levels(audio)
+        at += len(audio) / RATE
+    return words, level, language
 
 
 def watch(path, names=()):
     clip = media.probe(path)
-    audio = media.sound(clip, 0, clip["duration"], 16000, 1)[:, 0]
-    parts, language = listen(audio, " ".join([PUNCTUATED, *names])) if clip["sound"] else ([], "")
-    level = levels(audio)
-    words = [w._replace(start=round(w.start, 2), end=round(w.end, 2), sure=round(w.sure, 2)) for w in (settled(w, level) for w in whole_words(parts))]
+    words, level, language = heard(clip, " ".join([PUNCTUATED, *names])) if clip["sound"] else ([], [], "")
+    lasts = round(clip["duration"] * RATE) // round(RATE * HOP)
+    level = (level + [-100] * lasts)[:lasts]
+    words = [w._replace(start=round(w.start, 2), end=round(w.end, 2), sure=round(w.sure, 2)) for w in (settled(w, level) for w in words)]
     quiet = sum(w.end - w.start for w in words) < 0.15 * clip["duration"]
     return clip | {"language": language, "words": words, "level": level, "motion": motion(clip) if quiet else [], "chapters": media.chapters(path)}
