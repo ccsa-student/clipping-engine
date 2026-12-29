@@ -169,3 +169,12 @@ def test_a_bleeped_word_is_a_tone_not_the_word(clip):
         cut = track[int(a * 48000):int(b * 48000)]
         return np.abs(np.fft.rfft(cut * np.hanning(len(cut)))).argmax() * 48000 / len(cut)
     assert pitch(0.3, 0.8) == pytest.approx(440, abs=5) and pitch(1.1, 1.4) == pytest.approx(1000, abs=5)
+
+
+def test_a_new_way_to_read_bright_clips_renders_them_again_and_leaves_the_others(clip, tmp_path, monkeypatch):
+    def names(hdr):
+        monkeypatch.setattr(render, "part", lambda c, s, fps, out: media.ffmpeg("-f", "lavfi", "-i", "color=s=1080x1920:r=30:d=1", out))
+        return render.video([clip | {"hdr": hdr}], [shot([[600, 0, 608, 1080]])], np.zeros((48000, 2), np.float32), {"clean": [(0, 30, [])]}, FPS, tmp_path, tmp_path)
+    before = names(False), names(True)
+    monkeypatch.setattr(media, "to_sdr", lambda: "another,")
+    assert names(False) == before[0] and names(True) != before[1]
