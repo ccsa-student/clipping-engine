@@ -64,6 +64,6 @@ If you pressed a key at the good parts while recording, or viewers made clips on
 
 If a recording has several sound tracks, the first is used. Languages written without spaces, such as Japanese, Chinese and Thai, do not get usable captions yet.
 
-Typefaces are bundled under the SIL Open Font License and the face detector under MIT, with their licences next to them. The real Instagram typeface is not open, so a close stand-in is used.
+The program is under the [MIT licence](LICENSE): use it, change it and pass it on, as long as that file stays with it. The typefaces and the face detector belong to others. They are bundled under the SIL Open Font License and MIT, with their licences next to them. The real Instagram typeface is not open, so a close stand-in is used.
 
 To work on the program itself: [_meta/plan.md](_meta/plan.md) is what it should do, [_meta/passes.md](_meta/passes.md) what was fixed and what is still rough. For the tests, install `pytest` into `~/.clipping-engine/venv` and run `python -m pytest` with it. GitHub runs them on Linux, Windows and a Mac after every push.

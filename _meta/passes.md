@@ -192,5 +192,6 @@ So letting an agent read is what matters most. The new instructions are ahead by
 | a speech model that could not be downloaded or started, half an install, a missing ffmpeg, a brief in an old encoding, or anything unexpected ended in a page of code | one sentence, and the rest in `error.txt` in the run's folder | 22 |
 | a failed check still counted as a success for whatever had started the program | exit code 1 | 17 |
 | the tests only ran where somebody ran them | GitHub runs them on Linux, Windows and a Mac after every push, and takes a spoken clip all the way through on each, by `make-clips.cmd` on Windows | 21 |
+| the code was public, but nobody was allowed to use it | it is under the MIT licence | - |
 
 Hearing in stretches was compared on four and a half minutes of read English with a known text. In one piece 7.5% of the words were wrong, in stretches of 45 seconds 6.9%, so the joins cost nothing. The timeline files were read back with the OpenTimelineIO library, and the timecodes agreed with it on 100,000 numbers.
