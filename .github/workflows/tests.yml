@@ -29,7 +29,7 @@ jobs:
       - name: Install ffmpeg
         run: |
           case "$RUNNER_OS" in
-            Linux) sudo apt-get update && sudo apt-get install -y ffmpeg ;;
+            Linux) sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng ;;
             Windows) choco install ffmpeg -y --no-progress ;;
             macOS) brew install ffmpeg ;;
           esac
@@ -46,3 +46,28 @@ jobs:
         run: python _tools/links.py
       - name: Tests
         run: '"$own" -m pytest -q --durations=5'
+      - uses: actions/cache@v6
+        if: matrix.python == '3.14'
+        with:
+          path: ~/.clipping-engine/models
+          key: speech-model-${{ runner.os }}
+      - name: A clip all the way through, speech included
+        if: matrix.python == '3.14'
+        env:
+          SAID: Nobody tells you this about videos. The first hundred are only practice. I made ninety nine bad ones, and then the last one changed everything.
+        run: |
+          mkdir clips
+          case "$RUNNER_OS" in
+            Linux) espeak-ng -w said.wav "$SAID" ;;
+            macOS) say -o said.aiff "$SAID" ;;
+            Windows) powershell -Command 'Add-Type -AssemblyName System.Speech; $v = New-Object System.Speech.Synthesis.SpeechSynthesizer; $v.SetOutputToWaveFile("$pwd\said.wav"); $v.Speak($env:SAID); $v.Dispose()' ;;
+          esac
+          ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=30 -i said.* -shortest clips/talk.mp4
+          if [ "$RUNNER_OS" = Windows ]; then
+            cmd //c "make-clips.cmd clips" < /dev/null
+          else
+            "$own" _tools/clip.py clips
+          fi
+          cat runs/2*/04_render/*/captions.srt
+          head -1 runs/2*/05_post/check.md | grep -x pass
+          grep -qi practice runs/2*/04_render/*/captions.srt
