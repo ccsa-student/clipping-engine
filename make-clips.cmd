@@ -5,7 +5,10 @@ if "%~1"=="" (
   pause
   exit /b
 )
-where py >nul 2>nul && (set "START=py -3") || set "START=python"
+set "START="
+for %%v in (3.14 3.13 3.12) do if not defined START py -%%v -c "" >nul 2>nul && set "START=py -%%v"
+if not defined START where py >nul 2>nul && set "START=py -3"
+if not defined START set "START=python"
 if not exist "%USERPROFILE%\.clipping-engine\venv\ready" (
   echo First run. Installing what this needs, once.
   %START% "%~dp0setup\install.py" || (pause & exit /b 1)

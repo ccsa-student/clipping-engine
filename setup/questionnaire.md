@@ -1,6 +1,6 @@
 # Setup questionnaire - done once
 
-**Install.** Needs Python 3.12 or newer and ffmpeg. Run `python setup/install.py`, or drag a clip onto `make-clips.cmd`, which does it the first time. Everything goes to `.clipping-engine` in the person's home folder: packages, the speech model (1.6 GB with an NVIDIA card, 0.5 GB without), and half-finished video pieces, which may be deleted at any time.
+**Install.** Needs Python 3.12, 3.13 or 3.14, and ffmpeg. The speech model has no version for a newer Python yet. Run `python setup/install.py`, or drag a clip onto `make-clips.cmd`, which does it the first time. Everything goes to `.clipping-engine` in the person's home folder: packages, the speech model (1.6 GB with an NVIDIA card, 0.5 GB without), and half-finished video pieces, which may be deleted at any time.
 
 **No NVIDIA card?** If [OpenWhispr](https://openwhispr.com) is installed and has downloaded a Whisper model, that is used to hear the words. Otherwise a small model runs on the processor. Both take about half as long as the clip lasts.
 
