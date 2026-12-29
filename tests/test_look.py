@@ -55,6 +55,34 @@ def test_one_very_long_word_gets_smaller_instead_of_leaving_the_frame(p, kind):
     assert left >= p["safe"]["left"] and right <= look.W - p["safe"]["right"]
 
 
+def under_the_buttons(p, box):
+    left, top, right, bottom = box
+    return right > look.W - p["buttons"]["right"] and bottom > p["buttons"]["from"]
+
+
+@pytest.mark.parametrize("p", PLATFORMS, ids=lambda p: p["file"])
+@pytest.mark.parametrize("y", [620, 760, 1080, 1190, 1350])
+@pytest.mark.parametrize("kind, text", [("caption", "that nobody would ever have thought of"), ("caption", LONG), ("title", LONG),
+                                        ("title", "Geschwindigkeitsbegrenzungsschilderreihe")])
+def test_words_never_sit_under_the_apps_buttons(p, y, kind, text):
+    assert not under_the_buttons(p, look.place(p, kind, text, y)[1])
+
+
+@pytest.mark.parametrize("p", PLATFORMS, ids=lambda p: p["file"])
+@pytest.mark.parametrize("where", ["bottom left", "bottom right"])
+def test_a_mark_never_sits_under_the_apps_buttons(p, where):
+    sprite, box = look.place(p, "mark", "Advertisement, paid for by the people who make it", where)
+    assert not under_the_buttons(p, box) and box[0] >= p["safe"]["left"] and sprite.shape[1] == box[2] - box[0]
+
+
+@pytest.mark.parametrize("name", ["tiktok", "reels"])
+def test_a_title_above_the_buttons_may_be_wider(name):
+    p = look.platforms()[name]
+    boxes = [look.place(p, "title", LONG, y)[1] for y in (380, 1190)]
+    high, low = (right - left for left, _, right, _ in boxes)
+    assert high > low
+
+
 def test_blend_only_touches_the_text_box():
     p = look.platforms()["tiktok"]
     frame = np.full((look.H, look.W, 3), 90, np.uint8)
@@ -76,7 +104,8 @@ def test_colours_come_from_the_platform_palette():
 def test_a_mark_sits_small_in_its_corner_of_the_safe_area(p, where):
     sprite, (left, top, right, bottom) = look.place(p, "mark", "@someone", where)
     safe = p["safe"]
-    assert (left == safe["left"]) == ("left" in where) and (right == look.W - safe["right"]) == ("right" in where)
+    edge = p["buttons"]["right"] if "bottom" in where else safe["right"]
+    assert (left == safe["left"]) == ("left" in where) and (right == look.W - edge) == ("right" in where)
     assert (top == safe["top"]) == ("top" in where) and (bottom == look.H - safe["bottom"]) == ("bottom" in where)
     assert bottom - top < 110
 
