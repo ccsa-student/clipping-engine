@@ -1,0 +1,48 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    name: ${{ matrix.system }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.12", "3.14"]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install ffmpeg
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y ffmpeg ;;
+            Windows) choco install ffmpeg -y --no-progress ;;
+            macOS) brew install ffmpeg ;;
+          esac
+          ffmpeg -version | head -1
+      - name: Install the program the way a person does
+        run: python setup/install.py
+      - name: Add pytest
+        run: |
+          own="$HOME/.clipping-engine/venv/bin/python"
+          [ -e "$own" ] || own="$HOME/.clipping-engine/venv/Scripts/python.exe"
+          "$own" -m pip install pytest
+          echo "own=$own" >> "$GITHUB_ENV"
+      - name: Links in the docs
+        run: python _tools/links.py
+      - name: Tests
+        run: '"$own" -m pytest -q --durations=5'

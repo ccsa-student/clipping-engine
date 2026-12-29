@@ -25,7 +25,7 @@ For every video, in `runs/`:
 - a cover for each app that survives the crop of the profile page
 - post text for each app, within its limits
 - a review page that draws each app's buttons over the video
-- a cut list that opens in Premiere and Resolve
+- a cut list for Premiere, one for Resolve and one for older versions, to go on editing there
 
 ## Change what it chose
 
@@ -66,4 +66,4 @@ If a recording has several sound tracks, the first is used. Languages written wi
 
 Typefaces are bundled under the SIL Open Font License and the face detector under MIT, with their licences next to them. The real Instagram typeface is not open, so a close stand-in is used.
 
-To work on the program itself: [_meta/plan.md](_meta/plan.md) is what it should do, [_meta/passes.md](_meta/passes.md) what was fixed and what is still rough. For the tests, install `pytest` into `~/.clipping-engine/venv` and run `python -m pytest` with it.
+To work on the program itself: [_meta/plan.md](_meta/plan.md) is what it should do, [_meta/passes.md](_meta/passes.md) what was fixed and what is still rough. For the tests, install `pytest` into `~/.clipping-engine/venv` and run `python -m pytest` with it. GitHub runs them on Linux, Windows and a Mac after every push.
