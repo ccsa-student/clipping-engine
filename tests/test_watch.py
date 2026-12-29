@@ -136,6 +136,23 @@ def test_a_recording_with_no_sound_is_quiet_all_the_way(tmp_path):
     assert clip["words"] == [] and clip["level"] == [-100] * 60
 
 
+def test_a_sound_track_with_nothing_in_it_is_quiet_too(recorded, monkeypatch):
+    monkeypatch.setattr(media, "blocks", lambda clip, seconds, rate: iter(()))
+    monkeypatch.setattr(watch, "listen", lambda audio, prompt, language: pytest.fail("there is nothing to listen to"))
+    assert watch.heard(recorded, "") == ([], [], "")
+
+
+def test_looking_for_the_card_again_and_again_does_not_fill_up_the_path(tmp_path, monkeypatch):
+    folder = tmp_path / "Lib" / "site-packages" / "nvidia" / "cublas" / "bin"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    monkeypatch.setenv("PATH", os.environ["PATH"])
+    watch.libraries.cache_clear()
+    for _ in range(3):
+        watch.has_card()
+    assert os.environ["PATH"].split(os.pathsep).count(str(folder)) == 1
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="Windows finds these through PATH")
 def test_the_card_library_pip_brought_is_found_on_linux(tmp_path, monkeypatch):
     import cv2
@@ -145,6 +162,7 @@ def test_the_card_library_pip_brought_is_found_on_linux(tmp_path, monkeypatch):
     for name in ("libcublas.so.12", "libcublasLt.so.12"):
         shutil.copy(some, folder / name)
     monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    watch.libraries.cache_clear()
     watch.has_card()
     loaded = Path("/proc/self/maps").read_text()
     assert str(folder / "libcublas.so.12") in loaded and str(folder / "libcublasLt.so.12") in loaded

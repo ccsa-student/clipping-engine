@@ -69,7 +69,8 @@ def stretches(blocks):
             yield kept[:at]
             kept = kept[at:]
         kept = np.concatenate([kept, block])
-    yield kept
+    if len(kept):
+        yield kept
 
 
 def motion(clip):
@@ -78,6 +79,7 @@ def motion(clip):
     return [float(v) for v in re.findall(r"scd\.mafd=([\d.]+)", printed)]
 
 
+@cache
 def libraries():
     for folder in Path(sys.prefix).glob("Lib/site-packages/nvidia/*/bin"):
         os.environ["PATH"] = f"{folder}{os.pathsep}{os.environ['PATH']}"
