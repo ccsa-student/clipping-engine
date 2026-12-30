@@ -36,11 +36,11 @@ jobs:
           ffmpeg -version | head -1
       - name: Install the program the way a person does
         run: python setup/install.py
-      - name: Add pytest
+      - name: Add pytest, and playwright for the tests that open the studio in Chrome
         run: |
           own="$HOME/.clipping-engine/venv/bin/python"
           [ -e "$own" ] || own="$HOME/.clipping-engine/venv/Scripts/python.exe"
-          "$own" -m pip install pytest
+          "$own" -m pip install pytest playwright
           echo "own=$own" >> "$GITHUB_ENV"
       - name: Links in the docs
         run: python _tools/links.py
