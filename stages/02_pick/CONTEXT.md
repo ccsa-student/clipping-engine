@@ -9,6 +9,7 @@ You choose, from everything that was said. The program chooses too, by loudness 
 - Working (this run): `../../runs/{run}/02_pick/picks.yaml`, once step 1 has written it
 - Working (this run, if there is one next to the clip): `{clip}.signals.csv`, what viewers or the person already marked
 - Working (this run, paid campaigns only): `../../runs/{run}/brief.md`
+- Working (if you have the engine's MCP tools): `past_results`, the views earlier clips got. A hint about this person's viewers, never a reason to drop a moment that passes every question
 - Reference (every run): `../../_shared/picking.md`
 
 Do NOT load: the `.json` files, `_shared/platforms/`, other runs.

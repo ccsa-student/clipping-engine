@@ -1,4 +1,5 @@
 import agents from "./agents.js"
+import cleanup, { remove, spoken } from "./cleanup.js"
 import { editor } from "./editor.js"
 import { forget, remember, sent, withEdits } from "./edits.js"
 import { fonts } from "./fonts.js"
@@ -7,7 +8,6 @@ import { STEPS, reading } from "./progress.js"
 
 const TYPES = /\.(mp4|mov|mkv|webm|m4v|avi|ts|flv)$/i
 const poster = run => { const v = run.videos[0], p = v?.posts[0]; return p && `${at("run", run.name, "05_post", v.name, `${p.file}-cover.jpg`)}?${v.made}` }
-const spoken = name => name.replace(/^\d{4}-\d\d-\d\d-/, "").replaceAll("-", " ").replace(/^./, c => c.toUpperCase())
 
 let started = false
 
@@ -15,7 +15,7 @@ export default function clips(page, wanted) {
   let runs = [], run, seen, away = false, turn = 0, job = { running: false, lines: [] }, open = wanted, view = {}, shape = "reel", sending, timer, gone = false, byFolder = false, desk
   const own = { names: [] }, keep = { on: false }
   const top = h("div", { className: "stack" }), right = h("div", { className: "stack", style: { "margin-top": "20px" } })
-  put(page, head("Clip", "Long recordings in, the best moments out as vertical videos.", button("Connect an AI agent", agents)), top, right)
+  put(page, head("Clip", "Long recordings in, the best moments out as vertical videos.", button("Clean up", () => cleanup(erase)), button("Connect an AI agent", agents)), top, right)
 
   const busy = () => job.running || !!sending
   const go = async act => {
@@ -30,6 +30,19 @@ export default function clips(page, wanted) {
     run = found && (found.broken ? found : withEdits(found))
     side()
     detail()
+  }
+  async function erase(name) {
+    if (name === open) { desk?.stop(); desk = undefined; put(right) }
+    try {
+      await ask(at("api", "runs", name, "delete"), {})
+      forget(name)
+      if (name === open) run = open = undefined
+      notice("Deleted")
+    } catch (e) {
+      notice(e.message)
+      if (name === open) detail()
+    }
+    await look()
   }
   const announce = () => notice(...job.failed ? ["That did not work. What went wrong is on the page."] : job.run === open ? ["Your videos are ready"] : [`${spoken(job.run)} is ready`, ["Show", () => choose(job.run)]])
 
@@ -46,7 +59,7 @@ export default function clips(page, wanted) {
         if (right.contains(document.activeElement)) document.activeElement.blur()
         if (run?.edited) remember(run)
         const show = done && started && !job.failed && !run?.edited, clashed = run?.clash
-        choose(show && job.run || open || started && job.run || (runs.find(r => !r.broken) ?? runs[0])?.name)
+        choose(show && job.run || runs.some(r => r.name === open) && open || started && job.run || (runs.find(r => !r.broken) ?? runs[0])?.name)
         if (run?.clash && !clashed) notice("This video changed somewhere else too. Choose at the top which changes to keep.", ["Go there", () => scrollTo({ top: 0, behavior: "smooth" })])
         else if (done && !job.stopped) announce()
         if (done) started = false
@@ -125,9 +138,9 @@ export default function clips(page, wanted) {
     put(right, (job.running || job.failed || job.stopped) && running(),
       run?.clash && panel("This changed somewhere else", "Your own changes are still here, but an agent or another window changed this video in the meantime. Keep one of the two.",
         button("Keep my changes", () => { remember({ ...run, stamp: run.latest }); choose(open) }), button("Use the other ones", () => { forget(open); choose(open) })),
-      run?.broken ? !making && panel("This one cannot be read", [run.broken, `The file is in runs/${run.name}. Put it right and this page notices. Your other videos are not affected.`])
+      run?.broken ? !making && panel("This one cannot be read", [run.broken, `The file is in runs/${run.name}. Put it right and this page notices. Your other videos are not affected.`], button("Delete it", () => remove(run, erase)))
         : desk ? desk.box
-        : !job.running && (run ? panel("This one was not finished", "Nothing was made from it. Start again with the same recording.")
+        : !job.running && (run ? panel("This one was not finished", "Nothing was made from it. Start again with the same recording.", button("Delete it", () => remove(run, erase)))
           : panel("Start with a recording", "Six clips with half an hour of footage take about three minutes with an NVIDIA card. Without one, plan on a bit longer than the footage itself.")))
   }
 

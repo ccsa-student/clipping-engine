@@ -94,6 +94,13 @@ def read_videos(name: str) -> dict:
                          "to_fix": [line for v in run["videos"] for ok, line in v["checks"] if not ok], "to_look_at": run["by_hand"], "fonts": ask("fonts"), "layouts": run["layouts"]}
 
 
+@server.tool(annotations=READS)
+def past_results() -> list[dict]:
+    """How clips that went out did, as far as the person typed in their views. Compare only within one app, and only counts taken some days after it went out. score: what the program gave the moment, 0 when a person or an agent chose it. A hint for choose_moments, never a rule: these are few clips."""
+    kept = ask("records")["records"] or {}
+    return [{"app": p["kind"], "views": p["views"], "went_out": p.get("date", ""), "counted": p.get("counted", "")} | (p.get("about") or {}) for p in kept.get("posts", []) if p.get("views") is not None]
+
+
 @server.tool(annotations=CHANGES)
 def choose_moments(name: str, moments: list[Moment]) -> dict:
     """Replace the chosen moments, in the order they should play, and make the videos again. start and end are seconds into the clip. title: words on top for the first seconds. says: the captions, left out to use what was heard. without: dull parts inside the moment to cut out, each as [start, end] in seconds. Moments left out stay available as nearly chosen."""

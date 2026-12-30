@@ -17,6 +17,7 @@ def use(tmp_path, monkeypatch):
     monkeypatch.setattr(studio, "ENGINE", [sys.executable, "-c", "print('runs/made'); print('watch')"])
     monkeypatch.setattr(studio, "job", studio.Job())
     monkeypatch.setattr(studio, "PORT", 18790)
+    monkeypatch.setattr(studio, "RECORDS", tmp_path / "records.json")
     run = tmp_path / "runs" / "talk"
     clip.write(run / "run.yaml", {"shape": "reel", "clips": [str(tmp_path / "a.mp4")]})
     clip.write(run / "02_pick" / "picks.yaml", {"picks": [{"clip": "a.mp4", "start": 1, "end": 4, "says": "one"}], "runners_up": []})
@@ -82,4 +83,12 @@ def test_tools_that_only_read_say_so():
         async with Client(agent.server) as client:
             return (await client.list_tools()).tools
     told = {t.name: t.annotations.read_only_hint for t in asyncio.run(go())}
-    assert told == {"make_videos": False, "progress": True, "list_videos": True, "read_videos": True, "choose_moments": False, "style_captions": False}
+    assert told == {"make_videos": False, "progress": True, "list_videos": True, "read_videos": True, "past_results": True, "choose_moments": False, "style_captions": False}
+
+
+def test_an_agent_sees_how_earlier_clips_did_and_nothing_else_of_mine(use):
+    assert use("past_results")["result"] == []
+    about = {"seconds": 21.4, "score": 70, "title": "Hey", "says": "One. Two."}
+    posts = [{"id": "a", "kind": "tiktok", "status": "Published", "date": "2026-12-01", "text": "Private", "views": 1200, "counted": "2026-12-09", "about": about}, {"id": "b", "kind": "news", "status": "Draft", "text": "Private"}]
+    studio.RECORDS.write_text(json.dumps({"posts": posts, "deals": [{"company": "Private"}]}), "utf-8")
+    assert use("past_results")["result"] == [{"app": "tiktok", "views": 1200, "went_out": "2026-12-01", "counted": "2026-12-09"} | about]

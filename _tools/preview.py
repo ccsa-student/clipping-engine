@@ -93,6 +93,11 @@ def framed(run, moment):
             FRAMED[repr((run, key))] = run, key, clip.frame.frames(clips[p["clip"]], [key])[0]
 
 
+def forget(run):
+    for key in [key for key, (home, *_) in list(FRAMED.items()) if home == run]:
+        FRAMED.pop(key, None)
+
+
 def lands(shot):
     if shot["layout"] == "cam_float":
         x, y, size = DISC

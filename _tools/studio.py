@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import webbrowser
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -15,10 +16,12 @@ from urllib.parse import unquote, urlsplit
 from PIL import ImageFont
 
 import clip
+import disk
 import preview
 
 ROOT, RUNS = clip.ROOT, clip.RUNS
 UPLOADS = clip.HOME / "uploads"
+RECORDS = clip.HOME / "records.json"
 ENGINE = [sys.executable, str(ROOT / "_tools" / "clip.py")]
 PORT, PIECE = 8790, 2 << 20
 CHOICES = "02_pick/picks.yaml", "style.yaml"
@@ -33,13 +36,16 @@ class Job:
 
     def start(self, asked, run=""):
         with self.lock:
-            if self.process and self.process.poll() is None:
-                raise Refused(409, "Another job is still running. Wait for it, or stop it first.")
+            self.free()
             self.run, self.lines, self.stopped = run, [], False
             self.process = subprocess.Popen([*ENGINE, *asked], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                             errors="replace", env=os.environ | {"PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"})
             self.reader = threading.Thread(target=self.listen, args=[self.process], daemon=True)
             self.reader.start()
+
+    def free(self):
+        if self.process and self.process.poll() is None:
+            raise Refused(409, "Another job is still running. Wait for it, or stop it first.")
 
     def listen(self, process):
         for line in process.stdout:
@@ -69,7 +75,7 @@ class Refused(Exception):
     pass
 
 
-job = Job()
+job, recording = Job(), threading.Lock()
 
 
 def inside(folder, *parts):
@@ -116,17 +122,13 @@ def readable(run):
         return blank(run) | {"broken": f"A file in its folder cannot be read. {type(no).__name__}: {no}"}
 
 
-def folders():
-    return [r for r in RUNS.iterdir() if (r / "run.yaml").exists()] if RUNS.exists() else []
-
-
 def runs():
-    return sorted(map(readable, folders()), key=lambda r: -r["made"])
+    return sorted(map(readable, disk.runs(RUNS)), key=lambda r: -r["made"])
 
 
 def changed():
     seen = []
-    for run in folders():
+    for run in disk.runs(RUNS):
         page = run / "05_post" / "review.html"
         half = [f.name for f in (run / "04_render").glob("*") if page.exists() and not whole(run, f.name)]
         seen.append((run.name, [(run / f).stat().st_mtime_ns if (run / f).exists() else 0 for f in WATCHED], half))
@@ -144,8 +146,7 @@ def begin(asked):
 def change(name, asked):
     run = inside(RUNS, name)
     with job.saving:
-        if job.now()["running"]:
-            raise Refused(409, "Another job is still running. Wait for it, or stop it first.")
+        job.free()
         if asked.get("stamp") not in (None, stamp(run)):
             raise Refused(409, "This video was changed somewhere else while you were editing it. Nothing was written over.")
         if asked.get("style"):
@@ -167,6 +168,62 @@ def shown(name, act, *asked):
         return act(run, *asked)
     except SystemExit as no:
         raise Refused(400, str(no).removeprefix("style.yaml: "))
+
+
+def records():
+    raw = RECORDS.read_bytes() if RECORDS.exists() else b""
+    try:
+        return {"version": hashlib.sha1(raw).hexdigest() if raw else "", "records": json.loads(raw) if raw else None}
+    except ValueError:
+        raise Refused(500, f"{RECORDS} cannot be read. Put it right, or move it away to start anew.")
+
+
+def record(asked):
+    if not isinstance(asked.get("records"), dict):
+        raise Refused(400, "Those are not records.")
+    with recording:
+        if asked.get("version") != records()["version"]:
+            raise Refused(409, "Something else was saved in the meantime.")
+        RECORDS.parent.mkdir(parents=True, exist_ok=True)
+        fresh = RECORDS.with_suffix(".new")
+        with fresh.open("w", encoding="utf-8") as file:
+            json.dump(asked["records"], file, ensure_ascii=False, indent=1)
+            file.flush()
+            os.fsync(file.fileno())
+        fresh.replace(RECORDS)
+        return {"version": records()["version"]}
+
+
+@contextmanager
+def alone():
+    with job.saving, job.lock:
+        job.free()
+        try:
+            yield
+        except PermissionError:
+            raise Refused(409, "One of its files is open in another program. Close it there and try again. Nothing was deleted.")
+
+
+def delete(name):
+    run = inside(RUNS, name)
+    if not (run / "run.yaml").exists():
+        raise Refused(404, "There is no such video any more.")
+    with alone():
+        disk.delete(run, RUNS, UPLOADS)
+        preview.forget(run)
+
+
+def unload(asked):
+    with alone():
+        batch = next((b for b in disk.spare(RUNS, UPLOADS) if b.name == asked.get("name")), None)
+        if not batch:
+            raise Refused(404, "That recording is not there any more, or a video uses it.")
+        disk.remove(batch)
+
+
+def tidy():
+    with alone():
+        disk.tidy(RUNS)
 
 
 def look(asked):
@@ -263,6 +320,12 @@ class Studio(BaseHTTPRequestHandler):
                 self.answer(job.now())
             case ["api", "fonts"]:
                 self.answer(fonts())
+            case ["api", "disk"]:
+                self.answer(disk.told(RUNS, UPLOADS))
+            case ["api", "records"]:
+                with recording:
+                    told = records()
+                self.answer(told)
             case ["api", "agent"]:
                 self.answer({"command": sys.executable, "script": str(ROOT / "_tools" / "agent.py")})
             case ["api", "runs", name, "said"]:
@@ -285,10 +348,18 @@ class Studio(BaseHTTPRequestHandler):
                 begin(asked)
             case ["api", "runs", name, "picks"]:
                 change(name, asked)
+            case ["api", "runs", name, "delete"]:
+                delete(name)
+            case ["api", "disk", "tidy"]:
+                tidy()
+            case ["api", "disk", "spare"]:
+                unload(asked)
             case ["api", "runs", name, "plan"]:
                 return self.answer(shown(name, preview.plan, asked["picks"], look(asked), asked.get("only")))
             case ["api", "runs", name, "frame"]:
                 frame(name, asked)
+            case ["api", "records"]:
+                return self.answer(record(asked))
             case ["api", "job", "stop"]:
                 job.stop()
             case _:

@@ -31,7 +31,7 @@ export function table(columns, items, view, draw, href) {
   if (!items.length) return h("p", { className: "none" }, "Nothing here. Clear the search or choose something else above.")
   return h("div", { className: "scroll" }, h("table", { className: "records" },
     h("thead", {}, h("tr", {}, columns.map(c => h("th", { className: c.num ? "num" : "", ariaSort: c.name !== view.sort ? null : view.back ? "descending" : "ascending" }, c.by ? button(c.name, () => sort(c.name)) : c.name)))),
-    h("tbody", {}, sorted.map(item => h("tr", { onclick: e => { if (!e.target.closest("a, button, select")) location.hash = href(item) } }, columns.map((c, i) => h("td", { className: c.num ? "num" : "" }, i ? c.cell(item) : h("a", { href: href(item) }, c.cell(item)))))))))
+    h("tbody", {}, sorted.map(item => h("tr", { onclick: e => { if (!e.target.closest("a, button, select, input")) location.hash = href(item) } }, columns.map((c, i) => h("td", { className: c.num ? "num" : "" }, i ? c.cell(item) : h("a", { href: href(item) }, c.cell(item)))))))))
 }
 
 const lift = (item, id) => ({ draggable: true, ondragstart: e => e.dataTransfer.setData("text", id(item)) })

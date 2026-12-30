@@ -1,6 +1,6 @@
 const DAY = 864e5
 export const iso = d => new Date(d).toLocaleDateString("sv")
-const apart = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY)
+export const apart = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY)
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`
 
 export const FLOW = { video: ["Idea", "Scripted", "Filmed", "Ready", "Published"], post: ["Draft", "Ready", "Published"], deal: ["New", "Talking", "Offer sent", "Agreed", "Invoiced", "Paid"] }
@@ -10,6 +10,9 @@ const CHANCE = { New: 0.1, Talking: 0.25, "Offer sent": 0.5, Agreed: 0.9, Invoic
 const QUIET = { New: 7, Talking: 10, "Offer sent": 7, Agreed: 21, Invoiced: 30 }
 const TITLED = { news: 60, blog: 60, shorts: 100 }
 const LONGEST = { thread: 280, work: 3000, tiktok: 4000, reels: 2200, shorts: 5000 }
+
+export const CLIPS = ["tiktok", "reels", "shorts"], EARLY = 3
+export const wentOut = post => [post.date, post.moved && iso(post.moved)].filter(Boolean).sort()[0] ?? iso(post.edited)
 
 export const parts = post => post.text.split("\n---\n")
 export const longest = kind => LONGEST[kind]
@@ -35,7 +38,7 @@ export const missing = (type, item, to) => FLOW[type].slice(0, FLOW[type].indexO
 export const next = (type, item) => FLOW[type][FLOW[type].indexOf(item.status) + 1 || Infinity]
 
 export function follow(type, item, today = iso(Date.now())) {
-  if (item.status === "Published") return ""
+  if (item.status === "Published") return CLIPS.includes(item.kind) && item.views === undefined && apart(wentOut(item), today) >= EARLY ? "Add its views" : ""
   if (item.status === "Ready" && item.date) return item.date < today ? "Should be out by now" : item.date === today ? "Goes out today" : ""
   const [first] = missing(type, item, next(type, item))
   return !first ? `Can move to ${next(type, item)}` : first.startsWith("a ") ? `${first === "a script" ? "Write" : "Pick"} ${first}` : first[0].toUpperCase() + first.slice(1)
@@ -46,8 +49,9 @@ export const stuck = (video, now = Date.now()) => {
   return ["Idea", "Published"].includes(video.status) || days < 21 ? 0 : days
 }
 
-const KEPT = ["versions", "sent", "edited", "moved", "status", "archived", "run", "moment", "clip", "example"]
-const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const KEPT = ["versions", "sent", "edited", "moved", "status", "archived", "run", "moment", "clip", "example", "views", "counted", "about"]
+export const flatly = (value, change = v => v) => JSON.stringify(value, (_, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : change(v))
+const alike = (a, b) => flatly(a) === flatly(b)
 const copyOf = item => structuredClone(Object.fromEntries(Object.entries(item).filter(([k]) => !KEPT.includes(k))))
 export const changed = (was, item) => [...new Set([...Object.keys(was), ...Object.keys(copyOf(item))])].filter(k => !KEPT.includes(k) && !alike(was[k], item[k]))
 export function note(item, now = Date.now(), always) {
@@ -77,12 +81,12 @@ export const shownIn = (post, run) => run?.videos.find(v => {
 
 const LISTS = ["videos", "posts", "deals", "companies", "campaigns"]
 const keyOf = item => item.id ?? item.name
-export const records = state => [...LISTS, "name"].map(part => state[part])
+export const kept = state => Object.fromEntries([...LISTS, "name"].map(part => [part, state[part]]))
 
 const fields = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])]
 const untouched = (item, was) => !!was && fields(item, was).every(k => alike(item[k], was[k]))
 
-const still = value => JSON.stringify(value, (_, v) => typeof v === "number" && v > 1e12 || /^\d{4}-\d\d-\d\d$/.test(v) ? 0 : v)
+const still = value => flatly(value, v => typeof v === "number" && v > 1e12 || /^\d{4}-\d\d-\d\d$/.test(v) ? 0 : v)
 const asGiven = (item, was) => fields(item, was).every(k => k === "example" || still(item[k]) === still(was[k]))
 export const marked = sample => ({ ...sample, ...Object.fromEntries(LISTS.map(list => [list, sample[list].map(x => ({ ...x, example: true }))])) })
 export const shown = list => list.some(x => !x.example) ? list.filter(x => x.example !== true) : list
@@ -110,6 +114,16 @@ export function merge(mine, was, theirs) {
   }
   if (alike(mine.name, was.name)) mine.name = theirs.name
   return mine
+}
+
+const last = item => Math.max(item.edited ?? 0, item.moved ?? 0)
+export function bring(state, old) {
+  for (const list of LISTS) {
+    const known = new Map(state[list].map((x, i) => [keyOf(x), i])), own = (old[list] ?? []).filter(x => x.example !== true)
+    for (const x of own) { const at = known.get(keyOf(x)); if (at !== undefined && (state[list][at].example === true || last(x) > last(state[list][at]))) state[list][at] = x }
+    state[list].unshift(...own.filter(x => !known.has(keyOf(x))))
+  }
+  state.name ||= old.name
 }
 
 export function carry(state, sample, now = Date.now()) {

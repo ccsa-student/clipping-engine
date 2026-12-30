@@ -1,4 +1,4 @@
-import { elsewhere, h, keep, state } from "./kit.js"
+import { button, elsewhere, h, keep, load, state, wrong } from "./kit.js"
 import plan from "./plan.js"
 import clips from "./clips.js"
 import publish from "./publish.js"
@@ -16,10 +16,13 @@ function draw() {
   leave = open()
 }
 
+const again = async () => { await load(); show() }
+const trouble = () => page.replaceChildren(h("section", { className: "panel stack" }, h("h2", {}, "Your records cannot be read"), h("p", { className: "soft", style: { margin: 0 } }, `${wrong()} Nothing was written over. Clip works without them.`), h("div", { className: "actions" }, button("Try again", again))))
+
 function show() {
   const [name, detail] = location.hash.slice(2).split("/").map(decodeURIComponent)
   const [id, title, area] = areas.find(([id]) => id === name) ?? areas.find(([id]) => id === state.area) ?? areas[1]
-  open = () => area(page, detail)
+  open = () => wrong() && id !== "clips" ? trouble() : area(page, detail)
   state.area = id
   keep()
   document.title = `${title} | Studio`
@@ -39,4 +42,4 @@ elsewhere(() => {
 })
 
 addEventListener("hashchange", show)
-show()
+await again()

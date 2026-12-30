@@ -17,6 +17,8 @@ PICKS = {"picks": [{"clip": "a.mp4", "start": 1, "end": 4, "says": "one", "title
 def ask(tmp_path, monkeypatch):
     monkeypatch.setattr(studio, "RUNS", tmp_path / "runs")
     monkeypatch.setattr(studio, "UPLOADS", tmp_path / "uploads")
+    monkeypatch.setattr(studio, "RECORDS", tmp_path / "mine" / "records.json")
+    monkeypatch.setattr(clip, "PARTS", tmp_path / "parts")
     monkeypatch.setattr(studio, "ENGINE", [sys.executable, "-c", "print('runs/made'); print('watch'); print('  watching a.mp4')"])
     monkeypatch.setattr(studio, "job", studio.Job())
     run = tmp_path / "runs" / "talk"
@@ -293,3 +295,118 @@ def test_a_long_recording_is_given_in_pieces_so_no_connection_stays_taken(ask, t
     assert status == 206 and len(first) == studio.PIECE < 5_120_000
     assert ask("GET", "/source/talk/a.mp4", Range=f"bytes={5_120_000 - 3}-") == (206, bytes([253, 254, 255]))
     assert len(ask("GET", "/source/talk/a.mp4")[1]) == 5_120_000
+
+
+def test_records_are_kept_in_a_file_that_can_be_read(ask):
+    assert ask("GET", "/api/records") == (200, {"version": "", "records": None})
+    status, first = ask("POST", "/api/records", {"version": "", "records": {"videos": [{"id": "a", "title": "Für Zoë"}]}})
+    assert status == 200 and "Für Zoë" in studio.RECORDS.read_text("utf-8")
+    assert ask("GET", "/api/records")[1] == {"version": first["version"], "records": {"videos": [{"id": "a", "title": "Für Zoë"}]}}
+    assert [f.name for f in studio.RECORDS.parent.iterdir()] == ["records.json"]
+
+
+def test_records_saved_from_an_old_state_are_refused_and_nothing_is_lost(ask):
+    first = ask("POST", "/api/records", {"version": "", "records": {"name": "Ada"}})[1]["version"]
+    second = ask("POST", "/api/records", {"version": first, "records": {"name": "Bea"}})[1]["version"]
+    assert ask("POST", "/api/records", {"version": first, "records": {"name": "Cy"}})[0] == 409
+    assert ask("GET", "/api/records")[1] == {"version": second, "records": {"name": "Bea"}}
+
+
+def test_records_that_cannot_be_read_are_named_and_never_written_over(ask):
+    studio.RECORDS.parent.mkdir()
+    studio.RECORDS.write_text('{"videos": [', "utf-8")
+    status, told = ask("GET", "/api/records")
+    assert status == 500 and str(studio.RECORDS) in told["error"]
+    assert ask("POST", "/api/records", {"version": "", "records": {"name": "Ada"}})[0] == 500
+    assert studio.RECORDS.read_text("utf-8") == '{"videos": ['
+
+
+def test_only_records_are_kept_as_records(ask):
+    assert ask("POST", "/api/records", {"version": "", "records": ["a"]})[0] == 400
+    assert not studio.RECORDS.exists()
+
+
+@pytest.fixture
+def full(ask, tmp_path):
+    def file(path, size, old=False):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bytes(size))
+        for each in (path, path.parent) if old else ():
+            os.utime(each, (1, 1))
+        return path
+    own, dropped, shared = file(tmp_path / "films" / "mine.mp4", 50), file(tmp_path / "uploads" / "talk-1" / "a.mp4", 1000), file(tmp_path / "uploads" / "both-1" / "b.mp4", 2000)
+    clip.write(tmp_path / "runs" / "talk" / "run.yaml", {"shape": "reel", "clips": [str(own), str(dropped), str(shared)]})
+    clip.write(tmp_path / "runs" / "second" / "run.yaml", {"shape": "reel", "clips": [str(shared)]})
+    file(tmp_path / "parts" / "talk" / "piece.mp4", 300)
+    file(tmp_path / "parts" / "talk" / "made.json", 2)
+    file(tmp_path / "parts" / "long-gone" / "piece.mp4", 70)
+    file(tmp_path / "uploads" / "nobody-1" / "c.mp4", 4000, old=True)
+    file(tmp_path / "uploads" / "arriving-1" / "d.mp4", 5000)
+    return tmp_path
+
+
+def test_it_says_what_takes_up_how_much(ask, full):
+    told = ask("GET", "/api/disk")[1]
+    talk = next(r for r in told["runs"] if r["name"] == "talk")
+    assert (talk["working"], talk["copies"]) == (302, 1000) and talk["videos"] > 100
+    assert next(r for r in told["runs"] if r["name"] == "second")["copies"] == 0
+    assert told["working"] == 372 and told["free"] > 0
+    assert [(s["name"], s["files"], s["size"]) for s in told["spare"]] == [("nobody-1", ["c.mp4"], 4000)]
+
+
+def test_a_deleted_run_takes_its_copies_with_it_and_nothing_else(ask, full):
+    assert ask("POST", "/api/runs/talk/delete", {})[0] == 200
+    left = sorted(f.relative_to(full).as_posix() for f in full.rglob("*") if f.is_file())
+    assert left == ["films/mine.mp4", "parts/long-gone/piece.mp4", "runs/second/run.yaml", "uploads/arriving-1/d.mp4", "uploads/both-1/b.mp4", "uploads/nobody-1/c.mp4"]
+    assert [r["name"] for r in ask("GET", "/api/runs")[1]] == ["second"]
+    assert ask("POST", "/api/runs/second/delete", {})[0] == 200 and not (full / "uploads" / "both-1").exists()
+
+
+def test_a_recording_a_damaged_run_may_need_is_kept(ask, full):
+    (full / "runs" / "second" / "run.yaml").write_text(f"shape: reel\n clips: [{(full / 'uploads' / 'talk-1' / 'a.mp4').as_posix()}\n", "utf-8")
+    ask("POST", "/api/runs/talk/delete", {})
+    assert (full / "uploads" / "talk-1" / "a.mp4").exists()
+
+
+def test_working_files_go_and_the_notes_that_save_work_stay(ask, full):
+    assert ask("POST", "/api/disk/tidy", {})[0] == 200
+    assert sorted(f.relative_to(full / "parts").as_posix() for f in (full / "parts").rglob("*")) == ["talk", "talk/made.json"]
+    assert (full / "runs" / "talk" / "04_render" / "reel" / "tiktok.mp4").exists()
+
+
+def test_a_recording_no_video_uses_can_be_deleted_and_no_other(ask, full):
+    assert ask("POST", "/api/disk/spare", {"name": "nobody-1"})[0] == 200 and not (full / "uploads" / "nobody-1").exists()
+    for name in ("both-1", "talk-1", "arriving-1", "../films", "..", ""):
+        assert ask("POST", "/api/disk/spare", {"name": name})[0] == 404
+    assert len(list(full.rglob("*.mp4"))) == 7
+
+
+@pytest.mark.parametrize("path", ["/api/runs/talk/delete", "/api/disk/tidy", "/api/disk/spare"])
+def test_nothing_is_deleted_while_a_job_runs(ask, full, monkeypatch, path):
+    monkeypatch.setattr(studio, "ENGINE", [sys.executable, "-c", "import time; time.sleep(30)"])
+    studio.job.start([])
+    before = sorted(full.rglob("*"))
+    assert ask("POST", path, {"name": "nobody-1"})[0] == 409
+    studio.job.stop()
+    assert sorted(full.rglob("*")) == before
+
+
+@pytest.mark.parametrize("name", ["%2e%2e", "nothing", ".", "%2e%2e%2ffilms"])
+def test_only_a_run_can_be_deleted(ask, full, name):
+    assert ask("POST", f"/api/runs/{name}/delete", {})[0] == 404
+    assert (full / "films" / "mine.mp4").exists() and (full / "runs" / "talk").exists()
+
+
+def test_a_run_with_an_open_file_is_left_whole(ask, full, monkeypatch):
+    monkeypatch.setattr(studio.disk, "TRIES", 1)
+    monkeypatch.setattr(studio.disk.Path, "rename", lambda *_: (_ for _ in ()).throw(PermissionError("in use")))
+    status, told = ask("POST", "/api/runs/talk/delete", {})
+    assert status == 409 and "open" in told["error"]
+    assert (full / "uploads" / "talk-1" / "a.mp4").exists() and (full / "parts" / "talk" / "piece.mp4").exists() and (full / "runs" / "talk" / "run.yaml").exists()
+
+
+def test_a_crop_worked_out_for_a_deleted_run_is_forgotten(ask, full, monkeypatch):
+    talk, second = full / "runs" / "talk", full / "runs" / "second"
+    monkeypatch.setattr(studio.preview, "FRAMED", {"a": (talk, {}, []), "b": (second, {}, [])})
+    ask("POST", "/api/runs/talk/delete", {})
+    assert list(studio.preview.FRAMED) == ["b"]

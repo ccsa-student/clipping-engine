@@ -1,30 +1,16 @@
-import { carry, marked, merge, records, settle, shown } from "./records.js"
+import { shown } from "./records.js"
 import { sample } from "./sample.js"
+import { store } from "./store.js"
 
-const KEY = "studio-1"
-const read = raw => ({ ...structuredClone(marked(sample)), ...carry(JSON.parse(raw ?? "{}"), sample) })
-let seen = localStorage.getItem(KEY)
-export const state = read(seen)
-let was = JSON.stringify(state)
-
-function pull() {
-  const raw = localStorage.getItem(KEY)
-  if (raw === null || raw === seen) return false
-  const before = JSON.stringify(records(state)), theirs = read(raw)
-  merge(state, JSON.parse(was), structuredClone(theirs))
-  seen = raw
-  was = JSON.stringify(theirs)
-  return JSON.stringify(records(state)) !== before
+const windows = new BroadcastChannel("studio"), browser = { keys: () => Object.keys(localStorage), ...Object.fromEntries(["getItem", "setItem", "removeItem"].map(act => [act, (...asked) => localStorage[act](...asked)])) }
+let drawn = () => {}
+const { pull, ...kept } = store({ ask, sample, storage: browser, tell: notice, redraw: () => drawn(), saved: () => windows.postMessage("saved") })
+export const { state, keep, load, wrong } = kept
+export function elsewhere(redraw) {
+  drawn = redraw
+  windows.onmessage = pull
+  addEventListener("focus", pull)
 }
-export function keep() {
-  pull()
-  settle(state, JSON.parse(was))
-  was = JSON.stringify(state)
-  if (was === seen) return
-  seen = was
-  localStorage.setItem(KEY, seen)
-}
-export const elsewhere = redraw => addEventListener("storage", e => { if (e.key === KEY && pull()) redraw() })
 
 export function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag)
@@ -93,7 +79,7 @@ export async function ask(path, body, method = body ? "POST" : "GET") {
   const got = await fetch(path, { method, headers: { "X-Studio": "1" }, body: body && !(body instanceof Blob) ? JSON.stringify(body) : body })
     .catch(() => { throw Error("The studio is not running. Start studio.cmd again.") })
   const told = await got.json()
-  if (!got.ok) throw Error(told.error)
+  if (!got.ok) throw Object.assign(Error(told.error), { status: got.status })
   return told
 }
 

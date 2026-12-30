@@ -1,14 +1,17 @@
-import { ask, at, button, copy, day, examples, field, h, head, keep, mine, notice, put, select, sheet, state } from "./kit.js"
-import { FLOW, KINDS, changed, follow, longest, note, parts, shownIn, titled } from "./records.js"
+import { ask, at, button, copy, day, examples, field, h, head, keep, mine, notice, put, select, sheet, state, wrong } from "./kit.js"
+import { CLIPS, EARLY, FLOW, KINDS, changed, follow, longest, note, parts, shownIn, titled } from "./records.js"
+import { aboutOf, count, results, traits } from "./results.js"
 import { back, bar, board, calendar, found, history, look, moveTo, pickDay, pill, shelf, stages, table, way, when } from "./views.js"
 
-const WAYS = ["List", "Calendar", "Board"], NAMED = ["news", "thread", "work"]
+const WAYS = ["List", "Calendar", "Board", "Results"], NAMED = ["news", "thread", "work"]
 const film = post => state.videos.find(v => v.id === post.video)
 const source = post => film(post)?.title ?? post.from ?? ""
 const opening = post => (post.title || parts(post)[0]).trim().split("\n")[0] || "Empty"
 const href = post => `#/publish/${post.id}`
 const reworked = post => post.status === "Published" && post.sent && changed(post.sent, { title: post.title, text: post.text }).length > 0
 const upNext = post => [follow("post", post), reworked(post) && h("span", { className: "tag warn" }, "Edited since it went out")]
+const against = times => times === null ? "" : `${times >= 10 ? Math.round(times) : Number(times.toFixed(1))}×`
+const views = (post, done) => h("input", { type: "number", min: 0, value: post.views ?? "", placeholder: "Views", ariaLabel: `Views of ${opening(post)}, ${KINDS[post.kind]}`, onchange: e => { count(post, e.target.value); keep(); done() } })
 const fresh = more => ({ id: Math.random().toString(36).slice(2), status: "Draft", video: "", date: "", title: "", text: "", edited: Date.now(), ...more })
 
 export function newPosts(video = "") {
@@ -27,7 +30,8 @@ export function newPosts(video = "") {
 const drafted = (run, video, kind) => state.posts.find(p => p.run === run.name && p.kind === kind && shownIn(p, run) === video)
 export const hasDrafts = (run, video) => video.posts.every(p => drafted(run, video, p.file))
 export function makeDrafts(run, name, video, app) {
-  const made = video.posts.filter(p => !drafted(run, video, p.file)).map(p => fresh({ kind: p.file, run: run.name, moment: video.moment, from: name, title: p.title ?? "", text: p.text ?? "" }))
+  if (wrong()) return location.hash = "#/publish"
+  const made = video.posts.filter(p => !drafted(run, video, p.file)).map(p => fresh({ kind: p.file, run: run.name, moment: video.moment, from: name, about: aboutOf(video), title: p.title ?? "", text: p.text ?? "" }))
   state.posts.unshift(...made); keep()
   location.hash = href(drafted(run, video, app))
   if (made.length) notice(`${made.length} ${made.length === 1 ? "draft" : "drafts"} made`)
@@ -54,14 +58,40 @@ function library(page) {
     const show = {
       List: () => table(columns, items, view, draw, href),
       Calendar: () => calendar(items, view, draw, p => `${KINDS[p.kind]}: ${opening(p)}`, redate, href),
+      Results: () => learned(items),
       Board: () => board(FLOW.post, items, p => [h("b", {}, opening(p)), h("small", {}, [KINDS[p.kind], p.date && day(p.date)].filter(Boolean).join(", ")), upNext(p)[1]], (p, to) => moveTo("post", p, to, draw), href),
     }
     put(body, show[way(view, WAYS)]())
+  }
+  const outcomes = [
+    { name: "Clip", by: r => opening(r.post).toLowerCase(), cell: r => [h("b", {}, opening(r.post)), h("small", {}, source(r.post) || "No video")] },
+    { name: "For", by: r => KINDS[r.post.kind], cell: r => h("span", { className: "nowrap" }, KINDS[r.post.kind]) },
+    { name: "Went out", by: r => r.out, cell: r => day(r.out) },
+    { name: "Views", num: true, by: r => r.post.views ?? -1, cell: r => views(r.post, draw) },
+    { name: "Counted", by: r => r.after ?? -1, cell: r => r.after === null ? "" : [`After ${r.after} ${r.after === 1 ? "day" : "days"}`, r.early && h("small", {}, "Too early to compare")] },
+    { name: "Against the usual", num: true, by: r => r.times ?? -1, cell: r => against(r.times) },
+    { name: "Score", num: true, by: r => r.post.about?.score ?? 0, cell: r => r.post.about?.score || "" },
+  ]
+  function learned(items) {
+    const rows = results(mine("posts")), found = traits(rows), order = look("results")
+    if (order.sort === "Edited") order.sort = "Went out"
+    if (!rows.length) return h("p", { className: "none" }, "No clip is out yet. Move one to Published, and add its views here a few days later.")
+    return h("div", { className: "stack" }, found.length > 0 && h("section", { className: "panel stack" }, h("div", {}, h("h2", {}, "What does better"), h("p", { className: "soft" }, "Every clip is held against the usual views of its app, so TikTok and Shorts can be compared. It is a hint and no proof.")),
+      h("div", { className: "traits" }, found.map(t => h("article", { className: "trait" }, h("h3", {}, t.name), h("b", {}, t.better ? `${t.better}, so far` : t.enough ? "No real difference so far" : "Too few to tell"),
+        h("dl", {}, t.groups.map(g => [h("dt", {}, g.name), h("dd", { className: "num" }, `${against(g.times)} the usual`, h("small", {}, `${g.count} ${g.count === 1 ? "clip" : "clips"}`))])))))),
+      table(outcomes, rows.filter(r => items.includes(r.post)), order, draw, r => href(r.post)),
+      h("p", { className: "soft" }, `The usual is the middle one of all your clips in that app. It needs three clips that were counted at least ${EARLY} days after they went out.`))
   }
   const used = state.videos.filter(v => mine("posts").some(p => p.video === v.id))
   put(page, head("Publish", ["Every post, for every place it goes.", examples("posts")], button("New posts", () => newPosts(), { className: "main" })),
     bar(view, draw, [["status", "Any status", [...FLOW.post, "Archived"].map(s => [s, s])], ["kind", "Any place", Object.entries(KINDS)], ["video", "Any video", used.map(v => [v.id, v.title])]], "posts", WAYS), body)
   draw()
+}
+
+function told(post) {
+  const { after, early, times } = results(mine("posts")).find(r => r.post === post) ?? {}
+  if (after === undefined || after === null) return `Add them ${EARLY} days or more after it went out. Results shows what does better.`
+  return early ? `Counted after ${after} ${after === 1 ? "day" : "days"}. Count again from day ${EARLY} on, so it can be compared.` : times === null ? "Results compares it once three clips in this app are counted." : `${against(times)} the usual in this app.`
 }
 
 function record(page, post) {
@@ -98,8 +128,9 @@ function record(page, post) {
       NAMED.includes(post.kind) && field("Your name, on every post", h("input", { value: state.name ?? "", placeholder: "As people see it", onchange: e => { state.name = e.target.value.trim(); keep(); draw() } })),
       field("From this video", select([["", "None"], ...[...new Set([...mine("videos").filter(v => !v.archived), film(post)])].filter(Boolean).map(v => [v.id, v.title])], post.video, v => change(() => post.video = v))),
       film(post) && h("div", { className: "links" }, h("a", { href: `#/plan/${post.video}` }, "Open the video", h("span", {}, film(post).status))),
+      post.status === "Published" && CLIPS.includes(post.kind) && [field("Views", views(post, facts)), h("p", { className: "soft" }, told(post))],
       post.kind === "blog" && field(`Summary for search, ${(post.summary ?? "").length} of 160`, h("textarea", { rows: 3, value: post.summary ?? "", maxLength: 160, onchange: e => change(() => post.summary = e.target.value) })),
-      h("p", { className: "soft" }, "Nothing is sent from here. Copy it over, then move it to Published."), history(post, draw), shelf(state.posts, post, "#/publish", draw))
+      post.status !== "Published" && h("p", { className: "soft" }, "Nothing is sent from here. Copy it over, then move it to Published."), history(post, draw), shelf(state.posts, post, "#/publish", draw))
   }
 
   async function play() {
@@ -110,6 +141,7 @@ function record(page, post) {
     if (!runs) return
     const run = runs.find(r => r.name === post.run), video = shownIn(post, run), there = run?.videos.filter(v => v.posts.some(p => p.file === post.kind)) ?? []
     if (video && !post.moment) { post.moment = video.moment; keep() }
+    if (video && (post.status !== "Published" || !post.about)) { post.about = aboutOf(video); keep() }
     if (!run) return say("Its video is not in the runs folder any more.")
     if (run.broken) return say(`Its video cannot be shown. ${run.broken}`)
     if (!video && !post.moment && there.length) return say("Which clip does this text belong to?", select([["", "Choose"], ...there.map(v => [v.moment, v.posts.find(p => p.file === post.kind).text.slice(0, 40) || v.name])], "", v => { post.moment = v; keep(); draw(); play() }, { ariaLabel: "Clip" }))
