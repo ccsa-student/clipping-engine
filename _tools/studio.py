@@ -15,6 +15,7 @@ from urllib.parse import unquote, urlsplit
 from PIL import ImageFont
 
 import clip
+import preview
 
 ROOT, RUNS = clip.ROOT, clip.RUNS
 UPLOADS = clip.HOME / "uploads"
@@ -145,16 +146,36 @@ def change(name, asked):
             raise Refused(409, "Another job is still running. Wait for it, or stop it first.")
         if asked.get("stamp") not in (None, stamp(run)):
             raise Refused(409, "This video was changed somewhere else while you were editing it. Nothing was written over.")
-        if style := asked.get("style"):
-            style = {"font": style.get("font", ""), "background": style.get("background", ""), "titles": bool(style.get("titles"))}
+        if asked.get("style"):
+            style = look(asked)
             try:
                 clip.looks(style)
             except SystemExit as no:
                 raise Refused(400, str(no).removeprefix("style.yaml: "))
             for file in [run / "style.yaml"] + [clip.STYLE] * bool(asked.get("keep")):
                 clip.write(file, style, clip.STYLE_NOTE)
-        clip.write(run / "02_pick" / "picks.yaml", {k: asked[k] for k in ("picks", "runners_up")}, clip.PICKS_NOTE)
+        picks = shown(name, preview.kept, asked["picks"])
+        clip.write(run / "02_pick" / "picks.yaml", {"picks": picks, "runners_up": asked["runners_up"]}, clip.PICKS_NOTE)
         job.start([str(run)], name)
+
+
+def shown(name, act, *asked):
+    run = inside(RUNS, name)
+    try:
+        return act(run, *asked)
+    except SystemExit as no:
+        raise Refused(400, str(no).removeprefix("style.yaml: "))
+
+
+def look(asked):
+    style = asked.get("style") or {}
+    return {"font": style.get("font", ""), "background": style.get("background", ""), "titles": bool(style.get("titles"))}
+
+
+def frame(name, asked):
+    if job.now()["running"]:
+        raise Refused(409, "Another job is still running. The crop is worked out after it.")
+    shown(name, preview.framed, asked["pick"])
 
 
 def fonts():
@@ -174,6 +195,16 @@ class Studio(BaseHTTPRequestHandler):
         self.send_header("Content-Length", len(body))
         self.end_headers()
         self.wfile.write(body)
+
+    def picture(self, data):
+        if not data:
+            raise Refused(404, "Not found")
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", len(data))
+        self.send_header("Cache-Control", "max-age=86400, immutable")
+        self.end_headers()
+        self.wfile.write(data)
 
     def give(self, path):
         if not path.is_file():
@@ -232,6 +263,10 @@ class Studio(BaseHTTPRequestHandler):
                 self.answer(fonts())
             case ["api", "agent"]:
                 self.answer({"command": sys.executable, "script": str(ROOT / "_tools" / "agent.py")})
+            case ["api", "runs", name, "said"]:
+                self.answer(shown(name, preview.said))
+            case ["words", name]:
+                self.picture(preview.words(name.removesuffix(".png")))
             case ["own-font", name]:
                 self.give(inside(clip.FONTS, name))
             case ["run", name, *rest]:
@@ -250,6 +285,10 @@ class Studio(BaseHTTPRequestHandler):
                 begin(asked)
             case ["api", "runs", name, "picks"]:
                 change(name, asked)
+            case ["api", "runs", name, "plan"]:
+                return self.answer(shown(name, preview.plan, asked["picks"], look(asked)))
+            case ["api", "runs", name, "frame"]:
+                frame(name, asked)
             case ["api", "job", "stop"]:
                 job.stop()
             case _:

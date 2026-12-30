@@ -77,16 +77,23 @@ def precise(seconds):
     return f"{round(seconds * 100) // 6000}:{round(seconds * 100) % 6000 / 100:05.2f}"
 
 
-def transcript(clip):
+def told(clip):
     lines, at = [], 0
     for group in sentences(clip["words"]):
         start, end = room(clip, at, at + len(group) - 1)
-        lines.append((start, f"{precise(start)}-{precise(end)}  {' '.join(w.text for w in group)}"))
+        lines.append({"from": start, "to": end, "text": " ".join(w.text for w in group)})
         at += len(group)
-    lines = lines or [(-1, "Nobody speaks in this clip.")]
-    lines += [(start, f"{precise(start)}  [marker in the recording: {name}]") for start, name in clip.get("chapters", [])]
-    lines += [(start, f"{precise(start)}-{precise(end)}  [loud, nobody talking]") for start, end in outbursts(clip)]
-    return [line for _, line in sorted(lines)]
+    lines += [{"from": start, "to": start, "marker": name} for start, name in clip.get("chapters", [])]
+    lines += [{"from": start, "to": end, "loud": True} for start, end in outbursts(clip)]
+    return sorted(lines, key=lambda line: line["from"])
+
+
+def transcript(clip):
+    lines = [] if clip["words"] else ["Nobody speaks in this clip."]
+    for line in told(clip):
+        start, both = precise(line["from"]), f"{precise(line['from'])}-{precise(line['to'])}"
+        lines.append(f"{start}  [marker in the recording: {line['marker']}]" if "marker" in line else f"{both}  {line.get('text', '[loud, nobody talking]')}")
+    return lines
 
 
 def struck(at, without):

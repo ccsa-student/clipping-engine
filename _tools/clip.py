@@ -330,8 +330,9 @@ def marks(run, own, terms):
     return [("mark", text, corner) for corner, text in lines.items() if text] + pictures
 
 
-def compose(run, picks, shots, clips):
-    own, terms, styles, font = brand(), brief(run), looks(style(run)), style(run)["font"]
+def compose(run, picks, shots, clips, asked=None):
+    asked = asked or style(run)
+    own, terms, styles, font = brand(), brief(run), looks(asked), asked["font"]
     fps, always = cut.rate(picks, clips), marks(run, own, terms)
     parts = cut.timeline(picks, shots, clips, fps)
     texts = {"clean": [(0, parts[-1]["at"] + parts[-1]["frames"], [])]}

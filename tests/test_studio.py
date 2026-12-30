@@ -202,4 +202,55 @@ def test_a_video_says_which_moment_it_shows_and_whether_it_is_whole(ask, tmp_pat
     (talk / "05_post" / "review.html").write_text(f"const run = {json.dumps(page)}\n", "utf-8")
     later(talk / "04_render" / "clip-2" / "tiktok.mp4")
     shown = ask("GET", "/api/runs")[1][0]["videos"]
-    assert [(v["moment"], v["whole"]) for v in shown] == [("a.mp4 4.5", True), ("a.mp4 1", False), ("a.mp4 7", False)]
+    assert [(v["moment"], v["whole"]) for v in shown] == [("a.mp4 4.5", True), ("a.mp4 1.0", False), ("a.mp4 7.0", False)]
+
+
+@pytest.fixture
+def heard(tmp_path):
+    words = [[w, 1 + i * 0.5, 1.4 + i * 0.5, 0.9] for i, w in enumerate("Somebody said this. Then that.".split())]
+    note = tmp_path / "runs" / "talk" / "01_watch" / "a.mp4.json"
+    note.parent.mkdir()
+    note.write_text(json.dumps({"file": "a.mp4", "width": 1920, "height": 1080, "fps": 30, "duration": 20, "hdr": False, "words": words, "level": [-20] * 400, "stamp": [1, 2]}), "utf-8")
+
+
+def test_what_was_said_can_be_read(ask, heard):
+    status, told = ask("GET", "/api/runs/talk/said")
+    assert status == 200 and [line["text"] for line in told[0]["lines"]] == ["Somebody said this.", "Then that."]
+
+
+def test_a_recording_not_heard_yet_is_said_plainly(ask):
+    assert ask("GET", "/api/runs/talk/said") == (400, {"error": "a.mp4 has not been heard yet"})
+
+
+def test_a_change_is_seen_before_it_is_made(ask, heard, tmp_path):
+    before = (tmp_path / "runs" / "talk" / "02_pick" / "picks.yaml").read_bytes()
+    status, plan = ask("POST", "/api/runs/talk/plan", {"picks": [{"clip": "a.mp4", "start": 0.9, "end": 3.6, "title": "Look"}], "style": {}})
+    assert status == 200 and plan["picks"][0]["says"] == "Somebody said this. Then that."
+    assert ask("GET", f"/words/{plan['apps']['tiktok'][0]['words']}.png")[1][:4] == b"\x89PNG"
+    assert (tmp_path / "runs" / "talk" / "02_pick" / "picks.yaml").read_bytes() == before
+    assert ask("GET", "/words/gone.png")[0] == 404
+
+
+def test_a_moment_that_cannot_be_shown_is_named(ask, heard):
+    assert ask("POST", "/api/runs/talk/plan", {"picks": [{"clip": "a.mp4", "start": 5, "end": 3}], "style": {}}) == (400, {"error": "a.mp4 from 5 to 3 is not a moment in it"})
+
+
+def test_the_crop_of_a_new_moment_is_worked_out_when_nothing_else_runs(ask, heard, monkeypatch, tmp_path):
+    shot = {"at": 0.9, "layout": "full", "crops": [[10, 0, 608, 1080]], "moves": [], "faces": 1, "title": 380, "text": 1190}
+    monkeypatch.setattr(clip.frame, "frames", lambda heard, picks: [[shot]])
+    moment = {"clip": "a.mp4", "start": 0.9, "end": 3.6}
+    assert ask("POST", "/api/runs/talk/frame", {"pick": moment})[0] == 200
+    assert ask("POST", "/api/runs/talk/plan", {"picks": [moment], "style": {}})[1]["parts"][0]["crops"] == [[10, 0, 608, 1080]]
+    monkeypatch.setattr(studio, "ENGINE", [sys.executable, "-c", "import time; time.sleep(3)"])
+    ask("POST", "/api/runs/talk/picks", PICKS)
+    assert ask("POST", "/api/runs/talk/frame", {"pick": moment})[0] == 409
+    ask("POST", "/api/job/stop", {})
+
+
+def test_a_crop_moved_by_hand_is_made(ask, heard, tmp_path):
+    shot = {"at": 0.9, "layout": "full", "crops": [[10, 0, 608, 1080]], "moves": [], "faces": 1, "title": 380, "text": 1190}
+    ask("POST", "/api/runs/talk/picks", {"picks": [{"clip": "a.mp4", "start": 0.9, "end": 3.6, "shots": [shot]}], "runners_up": []})
+    finished(ask)
+    run = tmp_path / "runs" / "talk"
+    assert clip.read(run / "03_frame" / "frames.yaml")[0]["shots"][0]["crops"] == [[10, 0, 608, 1080]]
+    assert "shots" not in clip.read(run / "02_pick" / "picks.yaml", typed=True)["picks"][0]
