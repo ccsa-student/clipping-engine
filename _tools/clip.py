@@ -386,7 +386,7 @@ def rendered(run):
 
 
 def moment(name, picks):
-    return "all" if name == "reel" else f"{picks[0]['clip']} {float(picks[0].get('id') or picks[0]['says_for'][0])}"
+    return "all" if name == "reel" else f"{picks[0]['clip']} {float(picks[0].get('id', picks[0]['says_for'][0]))}"
 
 
 def entries(note, videos):
@@ -431,7 +431,7 @@ def posted(run):
     by_hand = list(dict.fromkeys([*by_hand, *terms["by_hand"]]))
     (run / "05_post" / "check.md").write_text(post.report(checked, by_hand), "utf-8")
     page = {"run": run.name, "handle": own["handle"] or "yourname", "campaign": terms["campaign"], "payout": post.payout(terms), "videos": shown, "by_hand": by_hand}
-    template = (ROOT / "_templates" / "review.html").read_text("utf-8")
+    template = (ROOT / "_templates" / "review.html").read_text("utf-8").replace("__FACES__", (ROOT / "studio" / "faces.js").read_text("utf-8").replace("export ", "").strip())
     (run / "05_post" / "review.html").write_text(template.replace("__RUN__", json.dumps(page, ensure_ascii=False).replace("</", "<\\/")), "utf-8")
     told = post.report(checked, []).splitlines()[0]
     print(" ", told)

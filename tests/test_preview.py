@@ -121,6 +121,20 @@ def test_crops_reach_the_engine_and_the_rest_is_left_to_it(run):
     assert (8.0, 11.0) not in known
 
 
+def test_one_clip_is_planned_alone_and_the_others_are_still_told(run):
+    picks = [moment(end=2.49), moment(2.49, 5.8, title="Mine")]
+    plan = preview.plan(run, picks, STYLE, 1)
+    assert [p["says"] for p in plan["picks"]] == ["Did you know this works?", "It does. Now look at the second part."]
+    assert {p["pick"] for p in plan["parts"]} == {1} and plan["seconds"] == pytest.approx(plan["picks"][1]["seconds"], abs=0.05)
+    assert plan["parts"][0]["at"] == 0 and plan["picks"][0]["seconds"] == 2.09
+    assert preview.SHEETS[plan["apps"]["tiktok"][0]["words"]][1][0][:2] == ("title", "Mine")
+
+
+def test_moments_written_as_words_get_their_times(run):
+    told = preview.plan(run, [moment("It does", "second part")], STYLE)["picks"][0]
+    assert (told["start"], told["end"]) == (2.49, 5.93)
+
+
 def test_a_moment_that_cannot_be_is_said_without_naming_a_file(run):
     with pytest.raises(SystemExit, match="^talk.mp4 from 5 to 3"):
         preview.plan(run, [moment(5, 3)], STYLE)

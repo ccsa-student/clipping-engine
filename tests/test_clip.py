@@ -40,7 +40,8 @@ def test_a_run_leaves_every_file_a_creator_needs(run):
     assert sorted(p.name for p in (run / "05_post" / "reel").iterdir()) == ["post.md", "shorts-cover.jpg", "tiktok-cover.jpg"]
     assert (run / "05_post" / "check.md").read_text("utf-8").splitlines()[0] == "pass"
     assert "#ad Did you know this actually works?\n\n#Asked" in (run / "05_post" / "reel" / "post.md").read_text("utf-8")
-    assert "__RUN__" not in (run / "05_post" / "review.html").read_text("utf-8")
+    page = (run / "05_post" / "review.html").read_text("utf-8")
+    assert "__RUN__" not in page and "__FACES__" not in page and "const face = " in page and "export " not in page
 
 
 def test_each_editor_gets_the_path_to_the_clips_in_its_own_form(run):
@@ -337,6 +338,7 @@ def test_the_choice_is_printed_as_long_as_it_will_be(run, picks, capsys):
 def test_a_moment_goes_by_the_same_name_after_its_start_was_moved():
     before, after = {"clip": "a.mp4", "says_for": [12.0, 16.0]}, {"clip": "a.mp4", "says_for": [10, 16], "id": 12}
     assert clip.moment("clip-1", [before]) == clip.moment("clip-1", [after]) == "a.mp4 12.0"
+    assert clip.moment("clip-1", [after | {"id": 0}]) == "a.mp4 0.0"
 
 
 def test_the_choice_is_printed_with_its_lengths_and_what_the_brief_asks(run, picks, capsys):

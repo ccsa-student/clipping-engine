@@ -20,9 +20,10 @@ import preview
 ROOT, RUNS = clip.ROOT, clip.RUNS
 UPLOADS = clip.HOME / "uploads"
 ENGINE = [sys.executable, str(ROOT / "_tools" / "clip.py")]
-PORT = 8790
+PORT, PIECE = 8790, 2 << 20
 CHOICES = "02_pick/picks.yaml", "style.yaml"
 WATCHED = "run.yaml", *CHOICES, "05_post/check.md", "05_post/review.html"
+STEPS = "watch", "pick", "frame", "render", "post"
 TYPES = {".js": "text/javascript", ".webm": "video/webm", ".mkv": "video/x-matroska", ".mov": "video/mp4", ".srt": "text/plain; charset=utf-8"}
 
 
@@ -59,7 +60,8 @@ class Job:
         if code is not None:
             self.reader.join(1)
         checked = bool(self.lines) and self.lines[-1].startswith("  fail:")
-        return {"running": bool(self.process) and code is None, "run": self.run, "lines": self.lines[-80:],
+        lines = [line for line in self.lines[:-80] if line in STEPS] + self.lines[-80:]
+        return {"running": bool(self.process) and code is None, "run": self.run, "lines": lines,
                 "stopped": self.stopped, "failed": bool(code) and not self.stopped and not checked}
 
 
@@ -90,7 +92,7 @@ def stamp(run):
 
 
 def blank(run):
-    return {"name": run.name, "shape": "", "clips": [], "videos": [], "by_hand": [], "check": "", "made": run.stat().st_ctime, "picks": [], "runners_up": [],
+    return {"name": run.name, "shape": "", "clips": [], "videos": [], "by_hand": [], "handle": "yourname", "check": "", "made": run.stat().st_ctime, "picks": [], "runners_up": [],
             "layouts": clip.frame.LAYOUTS, "style": {"font": "", "background": "", "titles": False}, "stamp": "", "broken": ""}
 
 
@@ -100,7 +102,7 @@ def told(run):
     shown = json.loads(found[1]) if found else {"videos": [], "by_hand": []}
     moments = clip.read(picks, typed=True) if picks.exists() else {}
     videos = [v | {"moment": clip.moment(v["name"], v.get("picks")), "whole": whole(run, v["name"]), "made": rendered(run, v["name"]) // 10 ** 6} for v in shown["videos"]]
-    return blank(run) | {"shape": about["shape"], "clips": [Path(c).name for c in about["clips"]], "videos": videos, "by_hand": shown["by_hand"],
+    return blank(run) | {"shape": about["shape"], "clips": [Path(c).name for c in about["clips"]], "videos": videos, "by_hand": shown["by_hand"], "handle": shown.get("handle") or "yourname",
                          "check": check.read_text("utf-8").splitlines()[0] if check.exists() else "",
                          "picks": moments.get("picks") or [], "runners_up": moments.get("runners_up") or [], "style": clip.style(run), "stamp": stamp(run)}
 
@@ -210,7 +212,7 @@ class Studio(BaseHTTPRequestHandler):
         if not path.is_file():
             raise Refused(404, "Not found")
         size, asked = path.stat().st_size, re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
-        first, last = (int(asked[1]), min(int(asked[2] or size - 1), size - 1)) if asked else (0, size - 1)
+        first, last = (int(asked[1]), min(int(asked[2] or int(asked[1]) + PIECE - 1), size - 1)) if asked else (0, size - 1)
         self.send_response(206 if asked else 200)
         self.send_header("Content-Type", TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream")
         self.send_header("Content-Length", max(last - first + 1, 0))
@@ -267,8 +269,6 @@ class Studio(BaseHTTPRequestHandler):
                 self.answer(shown(name, preview.said))
             case ["words", name]:
                 self.picture(preview.words(name.removesuffix(".png")))
-            case ["own-font", name]:
-                self.give(inside(clip.FONTS, name))
             case ["run", name, *rest]:
                 self.give(inside(inside(RUNS, name), *rest))
             case ["source", name, wanted]:
@@ -286,7 +286,7 @@ class Studio(BaseHTTPRequestHandler):
             case ["api", "runs", name, "picks"]:
                 change(name, asked)
             case ["api", "runs", name, "plan"]:
-                return self.answer(shown(name, preview.plan, asked["picks"], look(asked)))
+                return self.answer(shown(name, preview.plan, asked["picks"], look(asked), asked.get("only")))
             case ["api", "runs", name, "frame"]:
                 frame(name, asked)
             case ["api", "job", "stop"]:
@@ -325,6 +325,10 @@ class Studio(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
     daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
 
 
 def serve(port):

@@ -119,7 +119,7 @@ INTER = (clip.ROOT / "studio" / "inter" / "Inter.ttf").read_bytes()
 
 def test_a_font_can_be_added_and_used_for_captions(ask, tmp_path):
     assert ask("PUT", "/api/fonts/My%20Font.ttf", INTER)[0] == 200
-    assert "My Font.ttf" in ask("GET", "/api/fonts")[1] and ask("GET", "/own-font/My%20Font.ttf")[1] == INTER
+    assert "My Font.ttf" in ask("GET", "/api/fonts")[1] and (clip.FONTS / "My Font.ttf").read_bytes() == INTER
     asked = {"font": "My Font.ttf", "background": "#ffe14a", "titles": True}
     assert ask("POST", "/api/runs/talk/picks", PICKS | {"style": asked, "keep": True})[0] == 200
     finished(ask)
@@ -254,3 +254,42 @@ def test_a_crop_moved_by_hand_is_made(ask, heard, tmp_path):
     run = tmp_path / "runs" / "talk"
     assert clip.read(run / "03_frame" / "frames.yaml")[0]["shots"][0]["crops"] == [[10, 0, 608, 1080]]
     assert "shots" not in clip.read(run / "02_pick" / "picks.yaml", typed=True)["picks"][0]
+
+
+def test_the_step_a_long_job_is_in_is_always_told(ask, monkeypatch):
+    monkeypatch.setattr(studio, "ENGINE", [sys.executable, "-c", "print('watch'); print('render'); [print('  line', i) for i in range(200)]"])
+    ask("POST", "/api/runs/talk/picks", PICKS)
+    lines = finished(ask)["lines"]
+    assert lines[:2] == ["watch", "render"] and lines[-1] == "  line 199" and len(lines) == 82
+
+
+def test_one_clip_of_several_is_planned_alone(ask, heard):
+    picks = [{"clip": "a.mp4", "start": 0.9, "end": 2.5}, {"clip": "a.mp4", "start": 2.4, "end": 3.6}]
+    plan = ask("POST", "/api/runs/talk/plan", {"picks": picks, "style": {}, "only": 1})[1]
+    assert {p["pick"] for p in plan["parts"]} == {1} and len(plan["picks"]) == 2
+
+
+def test_the_page_knows_whose_name_the_apps_show(ask, tmp_path):
+    assert ask("GET", "/api/runs")[1][0]["handle"] == "yourname"
+    (tmp_path / "runs" / "talk" / "05_post" / "review.html").write_text(f"const run = {json.dumps({'videos': [], 'by_hand': [], 'handle': 'someone'})}\n", "utf-8")
+    assert ask("GET", "/api/runs")[1][0]["handle"] == "someone"
+
+
+def test_a_browser_that_hangs_up_is_no_alarm_and_a_real_fault_is(capsys):
+    server = studio.serve(0)
+    for fault in (ConnectionResetError("gone"), ValueError("broken")):
+        try:
+            raise fault
+        except Exception:
+            server.handle_error(None, ("127.0.0.1", 1))
+    server.server_close()
+    told = capsys.readouterr().err
+    assert "gone" not in told and "broken" in told
+
+
+def test_a_long_recording_is_given_in_pieces_so_no_connection_stays_taken(ask, tmp_path):
+    (tmp_path / "a.mp4").write_bytes(bytes(range(256)) * 20_000)
+    status, first = ask("GET", "/source/talk/a.mp4", Range="bytes=0-")
+    assert status == 206 and len(first) == studio.PIECE < 5_120_000
+    assert ask("GET", "/source/talk/a.mp4", Range=f"bytes={5_120_000 - 3}-") == (206, bytes([253, 254, 255]))
+    assert len(ask("GET", "/source/talk/a.mp4")[1]) == 5_120_000

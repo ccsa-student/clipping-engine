@@ -125,20 +125,21 @@ def words(key):
     return cv2.imencode(".png", np.rint(small * 255).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 1])[1].tobytes()
 
 
-def plan(run, moments, style):
+def plan(run, moments, style, only=None):
     clips, styles = heard(run), clip.looks(style)
     picks, seen = [settled(m, clips) for m in moments], known(run, clips)
     found = [shots(run, p, clips, seen) for p in picks]
+    whole = slice(None) if only is None else slice(only, only + 1)
     with drawing:
-        whole = clip.compose(run, picks, [s for s, _ in found], clips, style)
-    fps = whole["fps"]
-    parts = [{"pick": p["pick"], "clip": p["clip"], "layout": p["layout"], "from": p["from"], "seconds": p["frames"] / fps, "at": p["at"] / fps,
-              "crops": p["crops"], "moves": p["moves"], "to": lands(p)} for p in whole["parts"]]
-    long = [sum(p["seconds"] for p in parts if p["pick"] == i) for i in range(len(picks))]
-    return {"seconds": sum(long), "parts": parts,
+        made = clip.compose(run, picks[whole], [s for s, _ in found[whole]], clips, style)
+    fps = made["fps"]
+    parts = [{"pick": p["pick"] + (only or 0), "clip": p["clip"], "layout": p["layout"], "from": p["from"], "seconds": p["frames"] / fps, "at": p["at"] / fps,
+              "crops": p["crops"], "moves": p["moves"], "to": lands(p)} for p in made["parts"]]
+    long = [sum(b - a for a, b in pick.pieces(clips[p["clip"]], *cut.span(p))) for p in picks]
+    return {"seconds": sum(p["seconds"] for p in parts), "parts": parts,
             "picks": [{k: p[k] for k in (*KEY, "without", "says", "says_for")} | {"seconds": round(n, 2), "framed": ok, "shots": s} for p, n, (s, ok) in zip(picks, long, found)],
             "apps": {name: [{"from": a / fps, "to": b / fps, "words": sheet(styles.get(name, styles["tiktok"]) | {"file": name}, texts)} for a, b, texts in events]
-                     for name, events in whole["texts"].items() if name != "clean"}}
+                     for name, events in made["texts"].items() if name != "clean"}}
 
 
 def kept(run, moments):
