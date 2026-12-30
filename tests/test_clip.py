@@ -210,12 +210,14 @@ def test_changing_the_words_on_screen_renders_again(run):
     assert video.stat().st_mtime_ns > before
 
 
-def test_a_caption_style_renders_again_and_going_back_restores_the_apps_own(run):
+def test_a_caption_style_renders_again_and_going_back_restores_the_apps_own(run, capsys):
     video, note = run / "04_render" / "reel" / "tiktok.mp4", run / "style.yaml"
     shutil.copy(clip.ROOT / "studio" / "inter" / "Inter.ttf", clip.FONTS / "Mine.ttf")
     before = video.stat().st_mtime_ns
     clip.write(note, {"font": "Mine.ttf", "background": "#ff00ff", "titles": False}, clip.STYLE_NOTE)
     clip.rendered(run)
+    said = [line.strip() for line in capsys.readouterr().out.splitlines()]
+    assert said[0] == "rendering reel, 1 of 1" and said[-1] == "rendering reel, 1 of 1, 100%"
     clip.posted(run)
     assert video.stat().st_mtime_ns > before
     picture = next(media.frames(media.probe(video), 2, 2.1, 30, 1080))
@@ -302,6 +304,39 @@ def test_words_that_do_not_name_one_place_are_told(line, told, run, picks):
     picks(line)
     with pytest.raises(SystemExit, match=told):
         clip.picked(run)
+
+
+@pytest.mark.parametrize("typed, left_out", [
+    ("[[2.1, 2.9]]", [[2.1, 2.9]]),
+    ("[0:02.1-0:02.9]", [[2.1, 2.9]]),
+    ("[[2.5, 2.9], [2.1, 2.6], [40, 50]]", [[2.1, 2.9]]),
+    ("[[0, 1]]", [[0.4, 1]]),
+    ("[]", []),
+    ("", []),
+])
+def test_parts_can_be_left_out_of_a_moment(typed, left_out, run, picks):
+    picks(f"start: 0.4\n  end: 4.9\n  without: {typed}")
+    p, = clip.picked(run)
+    assert p["without"] == left_out
+    assert ("works" in p["says"]) == (left_out != [[2.1, 2.9]])
+
+
+@pytest.mark.parametrize("typed, told", [("[[0, 12]]", "leaves nothing"), ("[soon]", "soon"), ("[[3, 2]]", "3, 2 is not"), ("5", "5")])
+def test_leaving_out_what_cannot_be_is_said_plainly(typed, told, run, picks):
+    picks(f"start: 0.4\n  end: 4.9\n  without: {typed}")
+    with pytest.raises(SystemExit, match=told):
+        clip.picked(run)
+
+
+def test_the_choice_is_printed_as_long_as_it_will_be(run, picks, capsys):
+    picks("start: 0.4\n  end: 4.9\n  without: [[2.1, 2.9]]")
+    clip.chosen(run)
+    assert "1. 3.7 s" in capsys.readouterr().out
+
+
+def test_a_moment_goes_by_the_same_name_after_its_start_was_moved():
+    before, after = {"clip": "a.mp4", "says_for": [12.0, 16.0]}, {"clip": "a.mp4", "says_for": [10, 16], "id": 12}
+    assert clip.moment("clip-1", [before]) == clip.moment("clip-1", [after]) == "a.mp4 12.0"
 
 
 def test_the_choice_is_printed_with_its_lengths_and_what_the_brief_asks(run, picks, capsys):

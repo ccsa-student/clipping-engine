@@ -67,7 +67,7 @@ def soft(parts):
 
 def unsaid(name, picks, clips):
     return [f"{name}: somebody talks in {p['clip']} at {clock(p['start'])}, and there are no captions." for p in picks
-            if cut.heard(clips[p["clip"]], p["start"], p["end"]) and not p["says"].strip()]
+            if cut.heard(clips[p["clip"]], *cut.span(p)) and not p["says"].strip()]
 
 
 def bleeped(name, rude, parts, fps):

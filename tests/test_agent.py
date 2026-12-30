@@ -56,6 +56,12 @@ def test_an_agent_reads_what_was_said_and_picks_other_moments(use, tmp_path):
     assert [p["title"] for p in kept["picks"]] == ["Better"] and [p["says"] for p in kept["runners_up"]] == ["one"]
 
 
+def test_an_agent_can_leave_dull_parts_out_of_a_moment(use, tmp_path):
+    use("choose_moments", name="talk", moments=[{"clip": "a.mp4", "start": 1, "end": 9, "without": [[3, 4.5]]}])
+    finished(use)
+    assert clip.read(tmp_path / "runs" / "talk" / "02_pick" / "picks.yaml", typed=True)["picks"][0]["without"] == [[3.0, 4.5]]
+
+
 def test_an_agent_sets_the_caption_style(use):
     use("style_captions", name="talk", background="#ffe14a")
     finished(use)

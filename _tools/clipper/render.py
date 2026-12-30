@@ -108,11 +108,12 @@ def track(p, events, fps, folder):
     return listing
 
 
-def video(clips, parts, sound, texts, fps, folder, out, looks=look.platforms()):
+def video(clips, parts, sound, texts, fps, folder, out, looks=look.platforms(), told=lambda share: None):
     folder.mkdir(parents=True, exist_ok=True)
     names = [folder / f"{hashlib.sha1(repr((c | {'hdr': c['hdr'] and media.to_sdr()}, s['from'], s['frames'], s['crops'], s['moves'], fps)).encode()).hexdigest()[:16]}.mp4" for c, s in zip(clips, parts)]
     with ThreadPoolExecutor(3) as pool:
-        list(pool.map(lambda job: job[2].exists() or part(job[0], job[1], fps, job[2]), zip(clips, parts, names)))
+        for done, _ in enumerate(pool.map(lambda job: job[2].exists() or part(job[0], job[1], fps, job[2]), zip(clips, parts, names)), 1):
+            told(0.6 * done / len(names))
     (folder / "parts.txt").write_text("\n".join(["ffconcat version 1.0", *(f"file '{n.name}'" for n in names)]), "utf-8")
     media.ffmpeg("-f", "f32le", "-ar", media.RATE, "-ac", 2, "-i", "-", folder / "sound.wav", feed=sound.tobytes())
     asked = ["-f", "concat", "-safe", 0, "-i", folder / "parts.txt", "-i", folder / "sound.wav"]
@@ -123,6 +124,7 @@ def video(clips, parts, sound, texts, fps, folder, out, looks=look.platforms()):
         steps.append(f"[{i + 2}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[t{i}];[v{i}][t{i}]overlay=eof_action=repeat,format=yuv420p[o{i}]")
         outputs += ["-map", f"[o{i}]", "-map", "1:a", *codec(20), "-g", 2 * fps, *TAGS, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out / f"{name}.mp4"]
     media.ffmpeg(*asked, "-filter_complex", ";".join(steps), *outputs)
+    told(1)
     return names
 
 

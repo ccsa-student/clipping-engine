@@ -82,7 +82,7 @@ def test_a_word_past_the_end_of_the_sound_is_left_alone():
 def test_a_card_that_does_not_work_out_is_no_reason_to_stop(problem, monkeypatch, capsys):
     asked = []
 
-    def transcribe(audio, prompt, language, model, device, kind):
+    def transcribe(audio, prompt, language, told, model, device, kind):
         asked.append(device)
         if device == "cuda":
             raise problem
@@ -123,7 +123,7 @@ def test_a_pause_is_looked_for_near_the_end_of_a_stretch_only():
 def test_what_is_heard_in_stretches_is_put_back_in_its_place(recorded, monkeypatch):
     asked = []
 
-    def listen(audio, prompt, language):
+    def listen(audio, prompt, language, told):
         asked.append((round(len(audio) / RATE, 2), language))
         return [(" Hi", 0.5, 0.7, 0.9), (" there.", 0.7, 0.9, 0.9)] if len(asked) > 1 else [], language or ("de" if len(asked) == 2 else "en")
     monkeypatch.setattr(watch, "STRETCH", 4)
@@ -137,6 +137,20 @@ def test_what_is_heard_in_stretches_is_put_back_in_its_place(recorded, monkeypat
     assert len(clip["level"]) == len(whole) and np.abs(np.array(clip["level"]) - whole).max() <= 1
 
 
+def test_how_far_listening_has_come_is_told_in_tenths(recorded, monkeypatch, capsys):
+    def listen(audio, prompt, language, told):
+        for i in range(1, 9):
+            told(i * len(audio) / RATE / 8)
+        return [], "en"
+    monkeypatch.setattr(watch, "STRETCH", 6)
+    monkeypatch.setattr(watch, "listen", listen)
+    watch.heard(recorded, "")
+    said = [line.strip() for line in capsys.readouterr().out.splitlines()]
+    assert said[0].startswith("hearing recorded.mp4, 1") and said[-1] == "hearing recorded.mp4, 100%"
+    shares = [int(line.split(", ")[1][:-1]) for line in said]
+    assert shares == sorted(set(shares)) and len(shares) >= 8
+
+
 def test_a_recording_with_no_sound_is_quiet_all_the_way(tmp_path):
     media.ffmpeg("-f", "lavfi", "-i", "color=gray:s=160x90:r=10:d=3", tmp_path / "mute.mp4")
     clip = watch.watch(tmp_path / "mute.mp4")
@@ -145,7 +159,7 @@ def test_a_recording_with_no_sound_is_quiet_all_the_way(tmp_path):
 
 def test_a_sound_track_with_nothing_in_it_is_quiet_too(recorded, monkeypatch):
     monkeypatch.setattr(media, "blocks", lambda clip, seconds, rate: iter(()))
-    monkeypatch.setattr(watch, "listen", lambda audio, prompt, language: pytest.fail("there is nothing to listen to"))
+    monkeypatch.setattr(watch, "listen", lambda *_: pytest.fail("there is nothing to listen to"))
     assert watch.heard(recorded, "") == ([], [], "")
 
 

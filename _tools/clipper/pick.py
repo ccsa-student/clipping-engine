@@ -89,14 +89,36 @@ def transcript(clip):
     return [line for _, line in sorted(lines)]
 
 
-def pieces(clip, start, end):
+def struck(at, without):
+    return any(a <= at <= b for a, b in without)
+
+
+def remaining(clip, kept, words, without, quiet):
+    def calm(a, b):
+        return b <= a or np.median(between(clip, a, b)) < quiet
+    starts, ends = {b for _, b in without}, {a for a, _ in without}
+    for a, b in without:
+        kept = [(s, e) for x, y in kept for s, e in ((x, min(y, a)), (max(x, b), y)) if e - s > 0.01]
+    for start, end in kept:
+        said = [w for w in words if w.end > start and w.start < end]
+        if not said and (start in starts or end in ends) and (end - start < DEAD_AIR or calm(start, end)):
+            continue
+        if said and start in starts and calm(start, said[0].start - 0.1):
+            start = max(start, round(said[0].start - 0.1, 2))
+        if said and end in ends and calm(said[-1].end + 0.15, end):
+            end = min(end, round(said[-1].end + 0.15, 2))
+        yield start, end
+
+
+def pieces(clip, start, end, without=()):
     words = [w for w in clip["words"] if w.start >= start - 0.01 and w.end <= end + 0.01]
     quiet = speech_level(clip) - 12
     edges = [start]
     for a, b in zip(words, words[1:]):
         if b.start - a.end > DEAD_AIR and np.median(between(clip, a.end + 0.1, b.start - 0.1)) < quiet:
             edges += [round(a.end + 0.15, 2), round(b.start - 0.1, 2)]
-    return list(zip(edges[::2], edges[1::2] + [end]))
+    kept = list(zip(edges[::2], edges[1::2] + [end]))
+    return list(remaining(clip, kept, [w for w in words if not struck((w.start + w.end) / 2, without)], without, quiet)) if without else kept
 
 
 def hook(texts):

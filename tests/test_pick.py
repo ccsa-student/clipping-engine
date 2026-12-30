@@ -191,3 +191,34 @@ def test_a_question_left_without_its_answer_is_worth_less():
     answered = clip(talk("Why did they all leave so early that night? It was really bad in the very end."), 6)
     left, told = (pick.moments([c], 45, [4, 11])["picks"][0] for c in (asked, answered))
     assert left["score"] < told["score"] and "ends on a finished sentence" not in left["why"]
+
+
+def test_what_is_left_out_of_a_moment_is_cut_and_leaves_no_silence_behind():
+    words = talk("one two three <0.8> four five six <0.8> seven eight nine")
+    c = clip(words, 6)
+    kept = pick.pieces(c, 0, 4.5, [[words[3].start - 0.12, words[5].end + 0.25]])
+    assert kept == [(0, pytest.approx(words[2].end + 0.15)), (pytest.approx(words[6].start - 0.1), 4.5)]
+
+
+def test_a_short_pause_before_what_is_left_out_is_closed():
+    words = talk("one two three <0.45> four five six")
+    c = clip(words, 4)
+    assert pick.pieces(c, 0, 3.2, [[words[3].start, 3.2]]) == [(0, pytest.approx(words[2].end + 0.15))]
+
+
+def test_a_laugh_beside_what_is_left_out_stays():
+    words = talk("one two three <1.2> four five six")
+    c = clip(words, 4, loud=[(words[2].end, words[3].start, -18)])
+    assert pick.pieces(c, 0, 3.2, [[words[3].start, 3.2]]) == [(0, words[3].start)]
+
+
+def test_a_blink_between_two_parts_left_out_goes_with_them():
+    words = talk("one two three four five six seven eight nine")
+    c = clip(words, 3)
+    assert pick.pieces(c, 0, 2.7, [[0.9, 1.38], [1.5, 1.8]]) == [(0, 0.9), (1.8, 2.7)]
+
+
+def test_leaving_nothing_out_changes_nothing():
+    words = talk("one two three <1.2> four five six")
+    c = clip(words, 4)
+    assert pick.pieces(c, 0, 3.2, []) == pick.pieces(c, 0, 3.2) and len(pick.pieces(c, 0, 3.2)) == 2

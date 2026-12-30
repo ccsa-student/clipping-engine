@@ -27,6 +27,7 @@ class Moment(TypedDict):
     title: NotRequired[str]
     says: NotRequired[str]
     layout: NotRequired[str]
+    without: NotRequired[list[list[float]]]
 
 
 def start():
@@ -95,7 +96,7 @@ def read_videos(name: str) -> dict:
 
 @server.tool(annotations=CHANGES)
 def choose_moments(name: str, moments: list[Moment]) -> dict:
-    """Replace the chosen moments, in the order they should play, and make the videos again. start and end are seconds into the clip. title: words on top for the first seconds. says: the captions, left out to use what was heard. Moments left out stay available as nearly chosen."""
+    """Replace the chosen moments, in the order they should play, and make the videos again. start and end are seconds into the clip. title: words on top for the first seconds. says: the captions, left out to use what was heard. without: dull parts inside the moment to cut out, each as [start, end] in seconds. Moments left out stay available as nearly chosen."""
     run, kept = found(name), {(m["clip"], m["start"], m["end"]) for m in moments}
     known = {(p["clip"], p["start"], p["end"]): p for p in run["picks"] + run["runners_up"]}
     picks = [known.get((m["clip"], m["start"], m["end"]), {}) | m for m in moments]

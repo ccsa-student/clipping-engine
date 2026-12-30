@@ -24,6 +24,7 @@ import numpy as np
 
 from clipper import cover, cut, frame, look, media, pick, post, proof, render, signals, watch
 from clipper.notes import read, seconds, settings, write
+from clipper.progress import counted
 
 RUNS = ROOT / "runs"
 PARTS = HOME / "parts"
@@ -39,7 +40,9 @@ PICKS_NOTE = """# The order here is the order in the video. Change it, delete a 
 # start, end: the first and the last words said, or the time: seconds into the clip, or minutes:seconds. Move them and the captions follow.
 # A moment of your own needs only: - {clip: name.mp4, start: "nobody tells you this", end: "and that was it"} or - {clip: name.mp4, start: 12.5, end: 1:20}
 # says: what the captions show, so correct misheard words here. says_for: the times it was written for. Delete it if you write says anew after moving start or end.
+# without: parts inside the moment to leave out, as times: [0:13.96-0:18.17] or [[13.96, 18.17]].
 # title: words on screen for the first 3.5 seconds, blank for none. layout: auto, or one of the names in _shared/framing.md.
+# id: what a moment and its post text go by after its start was moved, leave it.
 """
 FRAMES_NOTE = """# crops: left, top, width and height in the clip's own pixels, one line per panel from top to bottom.
 # moves: when the crop slides, and to which left edge. title and text: how far down the words sit, out of 1920.
@@ -191,6 +194,22 @@ def edges(p, clip):
     return start, min(end, clip["duration"])
 
 
+def left_out(p, start, end):
+    typed, spans = p.get("without") or [], []
+    for part in typed if isinstance(typed, list) else [typed]:
+        a, b = (*map(seconds, part if isinstance(part, list) else str(part).split("-")), -1, -1)[:2]
+        if not 0 <= a < b:
+            raise SystemExit(f"picks.yaml: {', '.join(map(str, part)) if isinstance(part, list) else part} is not a part of {p['clip']} to leave out. Write [[12.5, 14]] or [0:12.5-0:14]")
+        spans.append([max(a, start), min(b, end)])
+    joined = []
+    for a, b in sorted(s for s in spans if s[0] < s[1]):
+        if joined and a <= joined[-1][1]:
+            joined[-1][1] = max(b, joined[-1][1])
+        else:
+            joined.append([a, b])
+    return joined
+
+
 def settled(p, clips):
     if p.get("clip") not in clips:
         raise SystemExit(f"picks.yaml: {p.get('clip')} is not one of this run's clips")
@@ -199,7 +218,10 @@ def settled(p, clips):
         raise SystemExit(f"picks.yaml: {p['clip']} from {p.get('start')} to {p.get('end')} is not a moment in it")
     if layout not in frame.LAYOUTS:
         raise SystemExit(f"picks.yaml: {layout} is not one of {', '.join(frame.LAYOUTS)}")
-    p = BY_HAND | {"says_for": [start, end]} | p | {"start": start, "end": end, "layout": layout}
+    p = BY_HAND | p | {"start": start, "end": end, "without": left_out(p, start, end), "layout": layout}
+    if not pick.pieces(clips[p["clip"]], *cut.span(p)):
+        raise SystemExit(f"picks.yaml: {p['clip']} from {proof.clock(start)} leaves nothing, all of it is under without")
+    p = {"says_for": cut.times(p)} | p
     return p | {"says": cut.fitted(p, clips[p["clip"]])}
 
 
@@ -231,7 +253,7 @@ def chosen(run):
     clips, picks, asked, whole = watched(run), picked(run), brief(run)["seconds"], 0
     _, (short, long), _ = wanted(run)
     for i, p in enumerate(picks, 1):
-        lasts = sum(b - a for a, b in pick.pieces(clips[p["clip"]], p["start"], p["end"]))
+        lasts = sum(b - a for a, b in pick.pieces(clips[p["clip"]], *cut.span(p)))
         whole += lasts
         usual = "" if short - 0.5 < lasts < long + 0.5 else f", {short:g} to {long:g} is usual"
         print("  ".join(filter(None, [f"  {i}. {lasts:.1f} s{usual}", f"{p['clip']} {proof.clock(p['start'])}", p["title"] and f"[{p['title']}]", p["says"]])))
@@ -336,7 +358,7 @@ def listed(out, name, parts, fps, clips):
 
 
 def rendered(run):
-    names, styles = [], looks(style(run))
+    names, styles, count = [], looks(style(run)), 1 if read(run / "run.yaml")["shape"] == "reel" else len(picked(run))
     for name, picks, plan, clips in videos(run):
         names.append(name)
         out, cache = run / "04_render" / name, PARTS / run.name / name
@@ -349,9 +371,10 @@ def rendered(run):
         for file in {clips[p["clip"]]["file"] for p in picks}:
             if not Path(file).exists():
                 raise SystemExit(f"{file} is not there. Put its new place into {run / 'run.yaml'}")
-        print(f"  rendering {name}")
+        doing = f"rendering {name}, {len(names)} of {count}"
+        print(f"  {doing}")
         out.mkdir(parents=True, exist_ok=True)
-        used = render.video([clips[p["clip"]] for p in parts], parts, render.mix(parts, clips, fps, plan["rude"]), plan["texts"], fps, cache, out, styles)
+        used = render.video([clips[p["clip"]] for p in parts], parts, render.mix(parts, clips, fps, plan["rude"]), plan["texts"], fps, cache, out, styles, counted(doing))
         for old in set(cache.glob("*.mp4")) - set(used):
             old.unlink()
         (out / "captions.srt").write_text(post.srt(plan["subtitles"], fps), "utf-8")
@@ -362,7 +385,7 @@ def rendered(run):
 
 
 def moment(name, picks):
-    return "all" if name == "reel" else f"{picks[0]['clip']} {picks[0]['says_for'][0]}"
+    return "all" if name == "reel" else f"{picks[0]['clip']} {float(picks[0].get('id') or picks[0]['says_for'][0])}"
 
 
 def entries(note, videos):
