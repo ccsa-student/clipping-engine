@@ -583,10 +583,14 @@ def test_a_clip_that_was_exported_again_is_listened_to_again(run, tmp_path, monk
 
 @pytest.fixture
 def two(tmp_path, monkeypatch):
+    return pair(tmp_path, monkeypatch)
+
+
+def pair(tmp_path, monkeypatch):
     monkeypatch.setattr(clip, "RUNS", tmp_path / "runs")
     monkeypatch.setattr(clip.watch, "watch", lambda file, names: media.probe(file) | {"words": [], "level": [-20] * 80, "motion": [], "language": "en"})
-    for name in ("a.mp4", "b.mp4"):
-        media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=4", tmp_path / name)
+    for name, picture in (("a.mp4", "testsrc2"), ("b.mp4", "testsrc")):
+        media.ffmpeg("-f", "lavfi", "-i", f"{picture}=s=640x360:r=30:d=4", tmp_path / name)
     made = clip.start([tmp_path / "a.mp4", tmp_path / "b.mp4"], "clips")
     clip.write(made / "02_pick" / "picks.yaml", {"picks": [{"clip": name, "start": 0, "end": 3} for name in ("a.mp4", "b.mp4")]})
     clip.framed(made)
@@ -600,6 +604,146 @@ def two(tmp_path, monkeypatch):
 
 def lefts(made):
     return [shots[0]["crops"][0][0] for shots in clip.framed(made)]
+
+
+@pytest.fixture(scope="module")
+def finished(tmp_path_factory):
+    home = tmp_path_factory.mktemp("finished")
+    with pytest.MonkeyPatch.context() as patch:
+        made = pair(home, patch)
+        patch.setattr(clip, "PARTS", home / "parts")
+        (made / "brief.md").write_text("---\nplatforms: [tiktok, shorts]\n---\n", "utf-8")
+        clip.rendered(made)
+        clip.posted(made)
+    return home, made.name
+
+
+@pytest.fixture
+def made(finished, tmp_path, monkeypatch):
+    home, name = finished
+    for folder in ("runs", "parts"):
+        shutil.copytree(home / folder, tmp_path / folder)
+        monkeypatch.setattr(clip, folder.upper(), tmp_path / folder)
+    return tmp_path / "runs" / name
+
+
+def noticed(monkeypatch, where, name):
+    real, calls = getattr(where, name), []
+    monkeypatch.setattr(where, name, lambda *asked, **more: calls.append(asked) or real(*asked, **more))
+    return calls
+
+
+def edit(run, change):
+    note = run / "02_pick" / "picks.yaml"
+    picks = clip.read(note, typed=True)["picks"]
+    clip.write(note, {"picks": change(picks)})
+
+
+def seen(run):
+    return {f"{f.parent.name}/{f.stem}": f.read_bytes() for f in (run / "04_render").glob("*/*.mp4")}
+
+
+def titled(title):
+    return lambda picks: [picks[0] | {"title": title}, *picks[1:]]
+
+
+def test_videos_that_change_places_are_moved_and_not_made_again(made, monkeypatch):
+    before, page = seen(made), (made / "05_post" / "review.html").stat().st_mtime_ns
+    work = noticed(monkeypatch, clip.render, "video")
+    edit(made, lambda picks: picks[::-1])
+    clip.rendered(made)
+    after, swap = seen(made), {"clip-1": "clip-2", "clip-2": "clip-1"}
+    assert not work and len(before) == 6 and before["clip-1/tiktok"] != before["clip-2/tiktok"]
+    assert after == {f"{swap[name.split('/')[0]]}/{name.split('/')[1]}": data for name, data in before.items()}
+    assert min(f.stat().st_mtime_ns for f in (made / "04_render").glob("*/*.mp4")) > page
+    assert "b.mp4" in (made / "04_render" / "clip-1" / "cutlist.edl").read_text("utf-8")
+
+
+def test_a_move_that_was_stopped_halfway_ends_up_right_the_next_time(made, monkeypatch):
+    before, real, copies = seen(made), shutil.copyfile, []
+
+    def stops(*asked):
+        copies.append(asked)
+        if len(copies) == 8:
+            raise KeyboardInterrupt
+        return real(*asked)
+    edit(made, lambda picks: picks[::-1])
+    monkeypatch.setattr(clip.shutil, "copyfile", stops)
+    with pytest.raises(KeyboardInterrupt):
+        clip.rendered(made)
+    monkeypatch.setattr(clip.shutil, "copyfile", real)
+    clip.rendered(made)
+    after = seen(made)
+    assert [after[f"clip-1/{app}"] for app in ("clean", "shorts", "tiktok")] == [before[f"clip-2/{app}"] for app in ("clean", "shorts", "tiktok")]
+
+
+def test_the_same_moment_twice_is_made_once(made, monkeypatch):
+    work = noticed(monkeypatch, clip.render, "video")
+    edit(made, lambda picks: [picks[0], picks[0]])
+    clip.rendered(made)
+    after = seen(made)
+    assert not work and after["clip-1/tiktok"] == after["clip-2/tiktok"]
+
+
+def test_new_words_leave_the_version_without_words_alone(made, monkeypatch, capsys):
+    before = seen(made)
+    work, cuts = noticed(monkeypatch, clip.render, "video"), noticed(monkeypatch, clip.render, "part")
+    edit(made, titled("New words"))
+    capsys.readouterr()
+    clip.rendered(made)
+    after = seen(made)
+    assert [sorted(asked[3]) for asked in work] == [["shorts", "tiktok"]] and not cuts
+    assert sorted(name for name in after if after[name] != before[name]) == ["clip-1/shorts", "clip-1/tiktok"]
+    assert capsys.readouterr().out.splitlines()[0].strip() == "rendering clip-1, 1 of 1"
+
+
+def test_a_moment_that_moves_up_and_gets_a_title_keeps_its_cut_pieces(made, monkeypatch):
+    cuts = noticed(monkeypatch, clip.render, "part")
+    edit(made, lambda picks: titled("Now first")(picks[1:]))
+    clip.rendered(made)
+    assert not cuts and sorted(f.name for f in (made / "04_render").iterdir()) == ["clip-1"]
+
+
+def test_an_app_the_brief_no_longer_asks_for_goes_and_the_others_stay(made, monkeypatch):
+    work = noticed(monkeypatch, clip.render, "video")
+    (made / "brief.md").write_text("---\nplatforms: [tiktok]\n---\n", "utf-8")
+    clip.rendered(made)
+    assert not work and sorted(seen(made)) == ["clip-1/clean", "clip-1/tiktok", "clip-2/clean", "clip-2/tiktok"]
+
+
+def test_working_files_that_nothing_needs_any_more_go(made):
+    cache = clip.PARTS / made.name
+    (cache / "clip-1").mkdir()
+    (cache / "clip-1" / "old.mp4").write_bytes(b"from before")
+    before = set(cache.glob("*.mp4"))
+    edit(made, lambda picks: [picks[0] | {"end": 2}, *picks[1:]])
+    clip.rendered(made)
+    after = set(cache.glob("*.mp4"))
+    assert not (cache / "clip-1").exists() and len(before) == len(after) == 2 and len(before & after) == 1
+
+
+def test_a_finished_video_is_measured_once_wherever_it_goes(made, monkeypatch):
+    def report():
+        return sorted((made / "05_post" / "check.md").read_text("utf-8").splitlines())
+    before = report()
+    measured, looked = noticed(monkeypatch, clip.proof, "measured"), noticed(monkeypatch, clip.cover, "sharpest")
+    clip.posted(made)
+    edit(made, lambda picks: picks[::-1])
+    clip.rendered(made)
+    clip.posted(made)
+    assert not measured and not looked and report() == before
+    edit(made, titled("New words"))
+    clip.rendered(made)
+    clip.posted(made)
+    assert len(measured) == 2 and not looked
+
+
+def test_a_broken_note_about_what_was_made_only_costs_time(made, monkeypatch):
+    for note in (clip.PARTS / made.name).glob("*.json"):
+        note.write_text("{", "utf-8")
+    work = noticed(monkeypatch, clip.render, "video")
+    clip.rendered(made)
+    assert len(work) == 2 and clip.posted(made) is not None
 
 
 def test_a_clip_that_was_exported_again_is_framed_again_and_the_others_keep_their_crops(two, tmp_path):

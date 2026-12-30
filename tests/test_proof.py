@@ -20,26 +20,26 @@ def broken(lines):
 
 
 def test_a_good_file_passes_every_technical_line(video):
-    lines = proof.technical(video, TIKTOK, post.BRIEF)
+    lines = proof.technical("tiktok.mp4", TIKTOK, post.BRIEF, proof.measured(video))
     assert broken(lines) == [] and len(lines) == 5
 
 
 def test_a_file_the_brief_would_refuse_is_named_with_the_reason(video):
-    assert "at least 7" in broken(proof.technical(video, TIKTOK, post.BRIEF | {"seconds": [7, 60]}))[0]
-    assert "at most 2" in broken(proof.technical(video, TIKTOK | {"limits": {"seconds": 2}}, post.BRIEF))[0]
+    assert "at least 7" in broken(proof.technical("tiktok.mp4", TIKTOK, post.BRIEF | {"seconds": [7, 60]}, proof.measured(video)))[0]
+    assert "at most 2" in broken(proof.technical("tiktok.mp4", TIKTOK | {"limits": {"seconds": 2}}, post.BRIEF, proof.measured(video)))[0]
 
 
 def test_loud_or_wrongly_shaped_files_are_caught(tmp_path):
     path = tmp_path / "tiktok.mp4"
     media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=2", "-f", "lavfi", "-i", "sine=440:r=48000:d=2", "-af", "volume=17dB", "-ac", 2, path)
-    told = " ".join(broken(proof.technical(path, TIKTOK, post.BRIEF)))
+    told = " ".join(broken(proof.technical("tiktok.mp4", TIKTOK, post.BRIEF, proof.measured(path))))
     assert "1920x1080" in told and "LUFS" in told
 
 
 def test_a_picture_shorter_than_its_sound_is_caught(video, tmp_path):
     path = tmp_path / "tiktok.mp4"
     media.ffmpeg("-t", 2, "-i", video, "-i", video, "-map", "0:v", "-map", "1:a", "-c", "copy", path)
-    assert "of picture and 4.0 s of sound" in broken(proof.technical(path, TIKTOK, post.BRIEF))[0]
+    assert "of picture and 4.0 s of sound" in broken(proof.technical("tiktok.mp4", TIKTOK, post.BRIEF, proof.measured(path)))[0]
 
 
 def test_text_that_stays_on_a_face_is_reported_with_the_time():

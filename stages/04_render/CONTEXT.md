@@ -15,7 +15,7 @@ The program reads these. Open them yourself only when the words on screen look w
 Do NOT load: the transcripts, `_shared/picking.md`, `_shared/framing.md`.
 
 ## Process
-1. Run `python _tools/clip.py runs/{run} --until render`. A video whose picks, frames, brand and brief have not changed is left alone.
+1. Run `python _tools/clip.py runs/{run} --until render`. A version whose picks, frames, brand and brief have not changed is left alone, and one that only changed its number is moved.
 
 ## Outputs
 In `runs/{run}/04_render/{video}/`, where `{video}` is `reel`, or `clip-1`, `clip-2` and so on:

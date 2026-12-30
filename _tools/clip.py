@@ -341,8 +341,8 @@ def compose(run, picks, shots, clips, asked=None):
         texts[name] = cut.events(parts, lines, [p["title"] for p in picks], fps, always, own["closing"])
     return {"fps": fps, "parts": parts, "texts": texts, "subtitles": cut.captions(picks, parts, clips, fps, banned=own["bleep"]),
             "rude": {i: cut.rude(p, clips, own["bleep"]) for i, p in enumerate(picks)},
-            "made_from": [clips[p["clip"]].get("stamp") for p in picks] + [stamp(Path(t)) for _, t, _ in always if look.is_picture(t)]
-            + [stamp(FONTS / f) for f in [font] if f] + [media.to_sdr() for p in picks if clips[p["clip"]]["hdr"]]}
+            "made_from": [clips[p["clip"]].get("stamp") for p in picks] + [media.to_sdr() for p in picks if clips[p["clip"]]["hdr"]],
+            "drawn_with": [stamp(Path(t)) for _, t, _ in always if look.is_picture(t)] + [stamp(FONTS / f) for f in [font] if f]}
 
 
 def only(folder, names):
@@ -358,31 +358,65 @@ def listed(out, name, parts, fps, clips):
         (out / f"{editor}.otio").write_text(post.otio(name, parts, fps, clips, link), "utf-8")
 
 
+def noted(note):
+    try:
+        return json.loads(note.read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def key(plan, styles, app):
+    drawn = [plan["drawn_with"], styles[app]] if app in styles else []
+    return hashlib.sha1(repr([*(plan[k] for k in ("fps", "parts", "rude", "made_from")), plan["texts"][app], *drawn]).encode()).hexdigest()
+
+
+def moved(out, note, wanted):
+    made = {file: known for file, known in noted(note).items() if (out / file).exists()}
+    right, lies = {file: known for file, known in made.items() if wanted.get(file) == known}, {known: file for file, known in made.items()}
+    aside = {file: note.with_name(f"aside-{i}.mp4") for i, file in enumerate(file for file, known in wanted.items() if file not in right and known in lies)}
+    for file, copy in aside.items():
+        shutil.copyfile(out / lies[wanted[file]], copy)
+    note.write_text(json.dumps(right), "utf-8")
+    for file, copy in aside.items():
+        (out / file).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(copy, out / file)
+        right[file] = wanted[file]
+    for file in made.keys() - wanted.keys():
+        (out / file).unlink()
+    return right
+
+
 def rendered(run):
-    names, styles, count = [], looks(style(run)), 1 if read(run / "run.yaml")["shape"] == "reel" else len(picked(run))
-    for name, picks, plan, clips in videos(run):
-        names.append(name)
-        out, cache = run / "04_render" / name, PARTS / run.name / name
-        fps, parts = plan["fps"], plan["parts"]
-        made, now = cache / "made.txt", hashlib.sha1(repr((plan, styles)).encode()).hexdigest()
-        if made.exists() and made.read_text() == now and all((out / f"{t}.mp4").exists() for t in plan["texts"]):
-            if all(Path(clips[p["clip"]]["file"]).exists() for p in parts):
-                listed(out, name, parts, fps, clips)
-            continue
-        for file in {clips[p["clip"]]["file"] for p in picks}:
-            if not Path(file).exists():
-                raise SystemExit(f"{file} is not there. Put its new place into {run / 'run.yaml'}")
-        doing = f"rendering {name}, {len(names)} of {count}"
-        print(f"  {doing}")
-        out.mkdir(parents=True, exist_ok=True)
-        used = render.video([clips[p["clip"]] for p in parts], parts, render.mix(parts, clips, fps, plan["rude"]), plan["texts"], fps, cache, out, styles, counted(doing))
-        for old in set(cache.glob("*.mp4")) - set(used):
+    out, cache, styles, found = run / "04_render", PARTS / run.name, looks(style(run)), list(videos(run))
+    wanted = {f"{name}/{app}.mp4": key(plan, styles, app) for name, _, plan, _ in found for app in plan["texts"]}
+    cache.mkdir(parents=True, exist_ok=True)
+    note = cache / "made.json"
+    made, needed, turn = moved(out, note, wanted), {note.name, "checked.json"}, 0
+    left = [{app: events for app, events in plan["texts"].items() if f"{name}/{app}.mp4" not in made} for name, _, plan, _ in found]
+    for (name, picks, plan, clips), texts in zip(found, left):
+        fps, parts, cuts = plan["fps"], plan["parts"], [clips[p["clip"]] for p in plan["parts"]]
+        gone = next((c["file"] for c in cuts if not Path(c["file"]).exists()), None)
+        if texts and gone:
+            raise SystemExit(f"{gone} is not there. Put its new place into {run / 'run.yaml'}")
+        (out / name).mkdir(parents=True, exist_ok=True)
+        if texts:
+            turn += 1
+            doing = f"rendering {name}, {turn} of {sum(map(bool, left))}"
+            print(f"  {doing}")
+            render.video(cuts, parts, render.mix(parts, clips, fps, plan["rude"]), texts, fps, cache, out / name, styles, counted(doing))
+            made |= {f"{name}/{app}.mp4": wanted[f"{name}/{app}.mp4"] for app in texts}
+        note.write_text(json.dumps(made), "utf-8")
+        (out / name / "captions.srt").write_text(post.srt(plan["subtitles"], fps), "utf-8")
+        if not gone:
+            listed(out / name, name, parts, fps, clips)
+        needed |= render.needs(cuts, parts, plan["texts"], fps, styles)
+    for folder in (out, run / "05_post"):
+        only(folder, [name for name, *_ in found])
+    for old in cache.iterdir():
+        if old.is_dir():
+            shutil.rmtree(old)
+        elif old.name not in needed:
             old.unlink()
-        (out / "captions.srt").write_text(post.srt(plan["subtitles"], fps), "utf-8")
-        listed(out, name, parts, fps, clips)
-        made.write_text(now)
-    only(run / "04_render", names)
-    only(run / "05_post", names)
 
 
 def moment(name, picks):
@@ -398,18 +432,36 @@ def entries(note, videos):
     return found + [p | {"video": "not used"} for p in kept.values() if p.get("text") or p.get("title")]
 
 
+def remembered(note):
+    known, used = noted(note), {}
+
+    def once(video, what, work):
+        if not video:
+            return work()
+        used.setdefault(video, {})[what] = known[video][what] if what in known.get(video, {}) else work()
+        return used[video][what]
+    return once, used
+
+
+def faces(video):
+    return [(f * 2).tolist() for f in frame.detect(np.stack(list(media.frames(video, 0, video["duration"], proof.SAMPLES, 540))))]
+
+
 def posted(run):
     note, own, terms, styles, made = run / "05_post" / "posts.yaml", brand(), brief(run), looks(style(run)), list(videos(run))
+    videos_made, checks = noted(PARTS / run.name / "made.json"), PARTS / run.name / "checked.json"
+    once, used = remembered(checks)
     posts, checked, shown, by_hand = entries(note, [(name, picks) for name, picks, *_ in made]), {}, [], []
     for (name, picks, plan, clips), entry in zip(made, posts):
         source, out = run / "04_render" / name, run / "05_post" / name
         filled = post.filled(entry, [p | {"says": cut.starred(p["says"], own["bleep"])} for p in picks])
         out.mkdir(parents=True, exist_ok=True)
         clean, wanted = media.probe(source / "clean.mp4"), post.BLANK["cover"] | (entry["cover"] or {})
-        at = cover.sharpest(clean) if wanted["at"] is None else min(max(seconds(wanted["at"]), 0), clean["duration"] - 0.1)
+        known = {app: videos_made.get(f"{name}/{app}.mp4") for app in plan["texts"]}
+        at = once(known["clean"], "sharpest", lambda: cover.sharpest(clean)) if wanted["at"] is None else min(max(seconds(wanted["at"]), 0), clean["duration"] - 0.1)
         picture, on_cover = cover.still(clean, at), "" if wanted["title"] == "-" else wanted["title"] or picks[0]["title"]
         face = frame.detect(cv2.resize(picture, (540, 960), interpolation=cv2.INTER_AREA)[None])[0] * 2
-        seen = [f * 2 for f in frame.detect(np.stack(list(media.frames(clean, 0, clean["duration"], proof.SAMPLES, 540))))]
+        seen = [np.array(f, np.float32).reshape(-1, 4) for f in once(known["clean"], "faces", lambda: faces(clean))]
         lines, told = proof.sources([p["clip"] for p in picks], terms), []
         for each in terms["platforms"]:
             p, events = styles[each], plan["texts"][each]
@@ -417,7 +469,8 @@ def posted(run):
             save(out / f"{each}-cover.jpg", cover.titled(p, picture, on_cover, face))
             told.append({"file": each, "name": p["name"], "title": title, "text": text})
             words = " ".join([on_cover, *(t for _, _, texts in events for kind, t, _ in texts if kind != "mark")])
-            lines += proof.technical(source / f"{each}.mp4", p, terms) + proof.covering(p, events, seen, plan["fps"]) + post.wording(p, title, text, terms, words)
+            lines += proof.technical(f"{each}.mp4", p, terms, once(known[each], "measured", lambda: proof.measured(source / f"{each}.mp4")))
+            lines += once(known[each], "covers", lambda: proof.covering(p, events, seen, plan["fps"])) + post.wording(p, title, text, terms, words)
             on_top = " ".join([on_cover, *(t for _, _, texts in events for kind, t, _ in texts if kind == "title")])
             spoken = " ".join(t for _, _, texts in events for kind, t, _ in texts if kind == "caption")
             lost = "".join(sorted({*proof.missing(p, spoken), *proof.missing(p, on_top, "title")}))
@@ -428,6 +481,8 @@ def posted(run):
         checked[name] = lines
         shown.append({"name": name, "seconds": round(clean["duration"], 1), "posts": told, "picks": picks, "checks": lines})
     write(note, posts, POSTS_NOTE)
+    if used:
+        checks.write_text(json.dumps(used), "utf-8")
     by_hand = list(dict.fromkeys([*by_hand, *terms["by_hand"]]))
     (run / "05_post" / "check.md").write_text(post.report(checked, by_hand), "utf-8")
     page = {"run": run.name, "handle": own["handle"] or "yourname", "campaign": terms["campaign"], "payout": post.payout(terms), "videos": shown, "by_hand": by_hand}

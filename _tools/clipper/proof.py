@@ -12,15 +12,18 @@ def clock(seconds):
     return f"{int(seconds) // 60}:{int(seconds) % 60:02}"
 
 
-def technical(path, p, brief):
+def measured(path):
     clip = media.probe(path)
-    loud, peak = media.loudness(media.sound(clip, 0, clip["duration"]))
-    picture, sound = media.lengths(path)
+    return [clip["width"], clip["height"], clip["duration"], *media.loudness(media.sound(clip, 0, clip["duration"])), *media.lengths(path)]
+
+
+def technical(name, p, brief, found):
+    wide, tall, lasts, loud, peak, picture, sound = found
     least, most = brief["seconds"] or (1, p["limits"]["seconds"])
-    most, name, size = min(most, p["limits"]["seconds"]), path.name, (clip["width"], clip["height"])
-    return [(size == (W, H), f"{name} is {size[0]}x{size[1]}"),
+    most = min(most, p["limits"]["seconds"])
+    return [((wide, tall) == (W, H), f"{name} is {wide}x{tall}"),
             (abs(picture - sound) < 0.1, f"{name} has {picture:.1f} s of picture and {sound:.1f} s of sound"),
-            (least <= clip["duration"] <= most, f"{name} is {clip['duration']:.1f} s, at least {least:g} and at most {most:g}"),
+            (least <= lasts <= most, f"{name} is {lasts:.1f} s, at least {least:g} and at most {most:g}"),
             (loud < -60 or abs(loud - TARGET) <= 1, f"{name} plays at {loud} LUFS, {TARGET} wanted"),
             (peak <= -0.9, f"{name} peaks at {peak} dBTP, under -1 wanted")]
 

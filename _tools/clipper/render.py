@@ -93,11 +93,15 @@ def sheet(p, texts):
     return canvas
 
 
+def drawn(p, texts):
+    logos = [Path(t).stat().st_mtime_ns for kind, t, _ in texts if kind == "mark" and look.is_picture(t)]
+    return f"{p['file']}-{hashlib.sha1(repr((p, texts, logos)).encode()).hexdigest()[:12]}.png"
+
+
 def track(p, events, fps, folder):
     lines = ["ffconcat version 1.0"]
     for start, end, texts in events:
-        logos = [Path(t).stat().st_mtime_ns for kind, t, _ in texts if kind == "mark" and look.is_picture(t)]
-        name = folder / f"{p['file']}-{hashlib.sha1(repr((p, texts, logos)).encode()).hexdigest()[:12]}.png"
+        name = folder / drawn(p, texts)
         if not name.exists():
             canvas = sheet(p, texts)
             canvas[..., :3] /= np.maximum(canvas[..., 3:], 1e-6)
@@ -108,9 +112,22 @@ def track(p, events, fps, folder):
     return listing
 
 
+def pieces(clips, parts, fps):
+    seen = [[c.get(k) for k in ("file", "stamp", "width", "height", "untagged")] + [c["hdr"] and media.to_sdr()] for c in clips]
+    return [f"{hashlib.sha1(repr((c, *(s[k] for k in ('from', 'frames', 'layout', 'crops', 'moves')), fps)).encode()).hexdigest()[:16]}.mp4" for c, s in zip(seen, parts)]
+
+
+def styled(looks, name):
+    return looks.get(name, looks["tiktok"]) | {"file": name}
+
+
+def needs(clips, parts, texts, fps, looks):
+    return {*pieces(clips, parts, fps), *(drawn(styled(looks, name), shown) for name, events in texts.items() for _, _, shown in events)}
+
+
 def video(clips, parts, sound, texts, fps, folder, out, looks=look.platforms(), told=lambda share: None):
     folder.mkdir(parents=True, exist_ok=True)
-    names = [folder / f"{hashlib.sha1(repr((c | {'hdr': c['hdr'] and media.to_sdr()}, s['from'], s['frames'], s['crops'], s['moves'], fps)).encode()).hexdigest()[:16]}.mp4" for c, s in zip(clips, parts)]
+    names = [folder / name for name in pieces(clips, parts, fps)]
     with ThreadPoolExecutor(3) as pool:
         for done, _ in enumerate(pool.map(lambda job: job[2].exists() or part(job[0], job[1], fps, job[2]), zip(clips, parts, names)), 1):
             told(0.6 * done / len(names))
@@ -120,7 +137,7 @@ def video(clips, parts, sound, texts, fps, folder, out, looks=look.platforms(), 
     steps = [f"[0:v]settb=1/{fps},setpts=N,split={len(texts)}" + "".join(f"[v{i}]" for i in range(len(texts)))]
     outputs = []
     for i, (name, events) in enumerate(texts.items()):
-        asked += ["-f", "concat", "-safe", 0, "-i", track(looks.get(name, looks["tiktok"]) | {"file": name}, events, fps, folder)]
+        asked += ["-f", "concat", "-safe", 0, "-i", track(styled(looks, name), events, fps, folder)]
         steps.append(f"[{i + 2}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[t{i}];[v{i}][t{i}]overlay=eof_action=repeat,format=yuv420p[o{i}]")
         outputs += ["-map", f"[o{i}]", "-map", "1:a", *codec(20), "-g", 2 * fps, *TAGS, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out / f"{name}.mp4"]
     media.ffmpeg(*asked, "-filter_complex", ";".join(steps), *outputs)
