@@ -18,19 +18,26 @@ On a Mac or Linux: `python3.14 setup/install.py` once, then `python3 _tools/clip
 
 ## Studio
 
-`studio.cmd` opens the engine in your browser, with the rest of a creator's week around it. Drop recordings on **Clip**, change the moments it chose, and make them again.
+`studio.cmd` opens the engine in your browser, with the rest of a creator's week around it. Drop recordings on **Clip** and it makes videos of the best moments. Then change what you like:
 
-Only **Clip** does real work behind the screen. The other three are front ends: they start with sample data, they remember what you do in that browser, and nothing is sent anywhere.
+- **Everything said** shows every sentence of the recording. Click the ones you want and make them a clip, or strike out a dull one.
+- The video on the left shows titles, captions and crop as you change them, with each app's own buttons over it. Nothing has to be made for that.
+- Under **What is shown**, drag the frame over the original.
+- **Let an agent choose** gives you the text to paste into an AI agent. It reads everything before it chooses, which the program cannot.
 
-- **Plan** holds every video as one record, from Idea to Published, with its script, shot list and teleprompter. The list, calendar and board sit under each other on one page.
-- **Publish** holds every post the same way, each linked to its video. **Publish** on a finished clip adds a draft for each app.
+Press **Make it again** when it looks right.
+
+Only **Clip** does real work behind the screen. The other three are front ends: they start with examples that go once you add your own, they remember what you do in that browser, and nothing is sent anywhere.
+
+- **Plan** holds every video as one record, from Idea to Published, with its script, shot list and teleprompter. Look at them as a list, a calendar or a board.
+- **Publish** holds every post the same way, each linked to its video. **Make drafts** on a finished clip adds one for each app, with the text to copy and the video to download.
 - **Payment** keeps the companies you work with, the people there, each deal's stage and next step, and what is late.
 
 [_meta/studio.md](_meta/studio.md) says what is connected and why the three are set up this way.
 
 ### Your own font and caption colour
 
-On **Clip**, open **How captions look**. Add any `.ttf` or `.otf` file, pick a background on the colour wheel, and make the video again. The letters turn black or white, whichever reads better. **Keep for new videos** uses the same look from then on.
+On **Clip**, open **Captions**. Add any `.ttf` or `.otf` file, pick a background on the colour wheel, and see it on the video at once. The letters turn black or white, whichever reads better. **Keep this look for new videos** uses it from then on.
 
 ## What you get
 

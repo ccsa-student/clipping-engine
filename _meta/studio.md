@@ -2,12 +2,29 @@
 
 | Area | Behind the screen |
 |---|---|
-| Clip | the real engine: starts runs, shows progress, plays results, changes moments, fonts and caption backgrounds, and makes them again |
+| Clip | the real engine: starts runs, shows how far they are, plays results, shows changes to moments, crops, titles and captions before they are made, and makes them again |
 | Plan | front end. Videos, each with a script, a shot list and a teleprompter |
-| Publish | front end. Posts. Drafts made from a finished clip use its real video and post text. Nothing is posted |
+| Publish | front end. Posts. Drafts made from a finished clip use its real video, cover and post text, and all three can be taken from there. Nothing is posted |
 | Payment | front end. Companies, people, deals and money in |
 
-The three front ends keep everything in the browser and start from `studio/sample.js`. `studio/records.js` holds their rules, `studio/views.js` the list, board, calendar and record parts they share.
+The three front ends keep everything in the browser and start from the examples in `studio/sample.js`. The examples of a list are shown until it holds something of your own, and one you changed counts as your own. `studio/records.js` holds the rules, `studio/views.js` the list, board, calendar and record parts they share.
+
+## What you see before it is made
+
+The browser plays the recording itself and draws over it. What it draws comes from the engine, so there is one set of rules and not two:
+
+| Shown | Where it comes from |
+|---|---|
+| which seconds, in which order | `clip.compose`, the function that also plans the real video. `_tools/preview.py` turns its answer into seconds |
+| the crop | `03_frame/frames.yaml`. A moment that is new there is framed when it is opened, which takes some seconds. A crop you drag is written there when you make the video |
+| titles and captions | the pictures `render.sheet` draws for the real video, at half the size |
+| the app's own buttons | `studio/faces.js`, which the review page uses too |
+
+Not in it: the loudness, a bleep over a banned word, and the colours of an HDR recording. If the browser cannot play the recording, Clip says so and shows the last finished video.
+
+Recordings are sent to the browser in pieces of 2 MB. A page only gets six connections, and a few players of one large file would keep them all.
+
+`studio/editor.js` holds the parts together: `phone.js` is the player, `moments.js` the list of moments, `transcript.js` everything that was said, `crop.js` the frame over the original, `captions.js` their look. The rules without a page around them are in `said.js` (which sentences are in), `timeline.js` (what plays when) and `progress.js` (how far a job is).
 
 It listens on this computer only and refuses requests from other websites.
 
@@ -42,4 +59,4 @@ The chances and the days before something counts as quiet or stuck are guesses. 
 
 ## Tests
 
-`tests/test_studio.py` covers the server, `tests/test_agent.py` the MCP tools, and `node --test tests/*.test.mjs` the rules for records and for changes that are not made yet. What the pages do in a browser has no test in here.
+`tests/test_studio.py` covers the server, `tests/test_agent.py` the MCP tools, and `tests/test_preview.py` what is shown before it is made, and `node --test tests/*.test.mjs` the rules for records, sentences, playing, progress and changes that are not made yet. What the pages do in a browser has no test in here.
