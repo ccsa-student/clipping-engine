@@ -5,7 +5,7 @@ export const scale = most => { const step = 10 ** Math.floor(Math.log10(most || 
 export function plot(box, { high = 260, left = 44, right = 12, below = 26, count, top, ticks, y, x, label, hover, inner, title }) {
   const wide = Math.max(box.clientWidth, 280), w = wide - left - right, tall = high - below - 12, at = i => left + (count === 1 ? w / 2 : i / (count - 1) * w), up = v => 12 + tall * (1 - v / top)
   const line = s("line", { y1: 12, y2: 12 + tall, class: "cross", visibility: "hidden" }), dots = s("g"), tip = h("div", { className: "tip", hidden: true }), svg = s("svg", { width: wide, height: high, role: "img", "aria-label": title, tabindex: 0 },
-    ticks.map(v => s("g", {}, s("line", { x1: left, x2: wide - right, y1: up(v), y2: up(v), class: v ? "grid" : "base" }), s("text", { x: left - 8, y: up(v) + 4, "text-anchor": "end" }, y(v)))), x.map(([i, t]) => s("text", { x: at(i), y: high - 6, "text-anchor": i === 0 ? "start" : i === count - 1 ? "end" : "middle" }, t)), inner(at, up, s), line, dots)
+    ticks.map(v => s("g", {}, s("line", { x1: left, x2: wide - right, y1: up(v), y2: up(v), class: v ? "grid" : "base" }), s("text", { x: 0, y: up(v) + 4 }, y(v)))), x.map(([i, t]) => s("text", { x: at(i), y: high - 6, "text-anchor": i === 0 ? "start" : i === count - 1 ? "end" : "middle" }, t)), inner(at, up, s), line, dots)
   let here = -1
   const show = i => {
     here = Math.max(0, Math.min(count - 1, i))

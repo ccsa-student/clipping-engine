@@ -1,14 +1,18 @@
 import { ask, button, clock, copy, field, h, head, notice, put, select } from "./kit.js"
-import { TEXTS } from "./edit-look.js"
 import { addFont, fonts, own } from "./fonts.js"
 import { readable } from "./hsl.js"
 import { wheel } from "./wheel.js"
 import agents from "./agents.js"
+import { fromClip } from "./publish.js"
 
 const STEPS = [["watch", "Hearing the words"], ["pick", "Choosing moments"], ["frame", "Fitting to a phone"], ["render", "Making the videos"], ["post", "Covers and checks"]]
 const TYPES = /\.(mp4|mov|mkv|webm|m4v|avi|ts|flv)$/i
 const LAYOUTS = { auto: "Decide for me", full: "One tall crop", stack: "People stacked", cam_top: "Webcam on top", cam_under: "Webcam underneath", cam_float: "Webcam floating", fit: "Whole picture", as_is: "Leave as it is" }
-const OWN = { tiktok: "TikTok caption", reels: "Reels box", shorts: "Shorts classic" }
+const LOOKS = {
+  tiktok: { font: "TikTok Sans", weight: 650, size: 74, color: "#ffffff", outline: 9 },
+  reels: { font: "Barlow Condensed", weight: 400, size: 88, color: "#ffffff", box: "#242526" },
+  shorts: { font: "Roboto", weight: 900, size: 92, color: "#ffffff", shadow: true },
+}
 const at = (...parts) => "/" + parts.map(encodeURIComponent).join("/")
 const poster = run => run.videos[0]?.posts[0] && at("run", run.name, "05_post", run.videos[0].name, `${run.videos[0].posts[0].file}-cover.jpg`)
 const spoken = name => name.replace(/^\d{4}-\d\d-\d\d-/, "").replaceAll("-", " ").replace(/^./, c => c.toUpperCase())
@@ -100,7 +104,7 @@ export default function clips(page, wanted) {
     const player = h("video", { className: "phone", controls: true, playsInline: true, src: `${file(`${post.file}.mp4`)}?${run.made}`, poster: at("run", run.name, "05_post", video.name, `${post.file}-cover.jpg`) })
     const get = (name, label) => h("a", { className: "button", href: file(name), download: `${run.name}-${video.name}-${name}` }, label)
     return h("section", { className: "panel result" }, player, h("div", { className: "stack", style: { gap: "26px" } },
-      h("div", { className: "between" }, h("h2", {}, spoken(run.name)), h("div", { className: "actions" }, button("Publish", () => location.hash = "#/everywhere"), button("Edit", () => location.hash = `#/edit/${encodeURIComponent(`${run.name}|${video.name}`)}`, { className: "main" }))),
+      h("div", { className: "between" }, h("h2", {}, spoken(run.name)), h("div", { className: "actions" }, button("Publish", () => fromClip(run, spoken(run.name), video, app), { className: "main" }))),
       h("div", { className: "actions" }, run.videos.length > 1 && h("div", { className: "tabs" }, run.videos.map((v, i) => button(`Clip ${i + 1}`, () => { which = i; detail() }, { ariaPressed: String(i === which) }))),
         h("div", { className: "tabs" }, video.posts.map((p, i) => button(p.name, () => { app = i; detail() }, { ariaPressed: String(i === app) })))),
       h("div", { className: "stack", style: { gap: "8px" } }, h("div", { className: "between" }, h("h3", {}, "Post text"), button("Copy", () => copy(plain, "Post text"), { className: "plain" })), h("p", { className: "posttext" }, plain || "No words in this one yet.")),
@@ -112,7 +116,7 @@ export default function clips(page, wanted) {
   const make = run => { changed = false; go(() => ask(at("api", "runs", run.name, "picks"), { picks: run.picks, runners_up: run.runners_up, style: run.style, keep: keeping })).then(detail) }
 
   function styles(run) {
-    const style = run.style, video = run.videos[which] ?? run.videos[0], post = video.posts[app] ?? video.posts[0], usual = TEXTS[OWN[post.file]], k = 0.2
+    const style = run.style, video = run.videos[which] ?? run.videos[0], post = video.posts[app] ?? video.posts[0], usual = LOOKS[post.file], k = 0.2
     const line = run.picks.find(p => p.says)?.says.split(" ").slice(0, 4).join(" ") || "Your words here", words = h("span", {}, line)
     const paint = () => {
       const box = style.background || usual.box

@@ -15,5 +15,5 @@ export default async function agents() {
   }
   const body = h("div", { className: "stack" }), draw = () => put(body, h("div", { className: "tabs" }, Object.keys(parts).map(n => button(n, () => { on = n; draw() }, { ariaPressed: String(on === n) }))), parts[on]())
   draw()
-  sheet("Connect an AI agent", h("p", {}, "Run the command once in a terminal. After that you can ask for “a reel from my last stream” or “my three best clips”. It cannot post anything."), body)
+  sheet("Connect an AI agent", h("p", {}, "Run the command once in a terminal. After that you can ask for “a reel from my last stream” or “a yellow background on those captions”. It cannot post anything."), body)
 }

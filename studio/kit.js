@@ -1,7 +1,8 @@
+import { carry } from "./records.js"
 import { sample } from "./sample.js"
 
 const KEY = "studio-1"
-export const state = { ...structuredClone(sample), ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }
+export const state = { ...structuredClone(sample), ...carry(JSON.parse(localStorage.getItem(KEY) ?? "{}"), sample) }
 export const keep = () => localStorage.setItem(KEY, JSON.stringify(state))
 
 export function h(tag, props = {}, ...kids) {
@@ -47,7 +48,7 @@ export function notice(text, act) {
 }
 
 export function sheet(title, ...kids) {
-  const box = h("dialog", { className: "form", onclose: () => box.remove(), onclick: e => e.target === box && box.close() }, h("div", { className: "between" }, h("h2", {}, title), button("✕", () => box.close(), { className: "plain", ariaLabel: "Close" })), ...kids)
+  const box = h("dialog", { className: "form", onclose: () => box.remove(), onclick: e => { if (e.target === box) box.close() } }, h("div", { className: "between" }, h("h2", {}, title), button("✕", () => box.close(), { className: "plain", ariaLabel: "Close" })), ...kids)
   document.body.append(box)
   box.showModal()
   addEventListener("hashchange", () => box.close(), { once: true })
@@ -55,12 +56,6 @@ export function sheet(title, ...kids) {
 }
 
 export const copy = (text, what) => navigator.clipboard.writeText(text).then(() => notice(`${what} copied`), () => notice("The browser did not allow copying"))
-
-export function save(name, text, type = "text/plain") {
-  const url = URL.createObjectURL(new Blob([text], { type }))
-  h("a", { href: url, download: name }).click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 export async function ask(path, body, method = body ? "POST" : "GET") {
   const got = await fetch(path, { method, headers: { "X-Studio": "1" }, body: body && !(body instanceof Blob) ? JSON.stringify(body) : body })

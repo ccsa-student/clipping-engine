@@ -9,11 +9,10 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 
 from PIL import ImageFont
 
-import accounts
 import clip
 
 ROOT, RUNS = clip.ROOT, clip.RUNS
@@ -60,7 +59,7 @@ class Refused(Exception):
     pass
 
 
-job, came_from = Job(), {}
+job = Job()
 
 
 def inside(folder, *parts):
@@ -106,24 +105,6 @@ def change(name, asked):
             clip.write(file, style, clip.STYLE_NOTE)
     clip.write(run / "02_pick" / "picks.yaml", {k: asked[k] for k in ("picks", "runners_up")}, clip.PICKS_NOTE)
     job.start([str(run)], name)
-
-
-def account(app, act, asked, home):
-    if app not in accounts.APPS:
-        raise Refused(404, "Not found")
-    if act == "leave":
-        accounts.leave(app)
-        return {}
-    if act == "connect":
-        if not asked.get("secret", "").strip() or app != "reels" and not asked.get("id", "").strip():
-            raise Refused(400, "Fill in every field first.")
-        came_from[app] = home
-        accounts.said(app, "")
-        if go := accounts.begin(app, asked, f"http://127.0.0.1:{home.partition(':')[2]}"):
-            return {"go": go}
-    accounts.busy.add(app)
-    threading.Thread(target=accounts.refresh, args=[app], daemon=True).start()
-    return {}
 
 
 def fonts():
@@ -174,8 +155,6 @@ class Studio(BaseHTTPRequestHandler):
         except Refused as no:
             self.close_connection = True
             self.answer({"error": no.args[1]}, no.args[0])
-        except accounts.Failed as no:
-            self.answer({"error": str(no)}, 502)
         except ConnectionError:
             self.close_connection = True
 
@@ -194,16 +173,10 @@ class Studio(BaseHTTPRequestHandler):
                 self.answer(runs())
             case ["api", "job"]:
                 self.answer(job.now())
-            case ["api", "stats"]:
-                self.answer(accounts.state())
-            case ["api", "stats", app, name]:
-                self.answer(accounts.one(app, name))
             case ["api", "fonts"]:
                 self.answer(fonts())
             case ["api", "agent"]:
                 self.answer({"command": sys.executable, "script": str(ROOT / "_tools" / "agent.py")})
-            case ["connected", app]:
-                self.signed_in(app)
             case ["own-font", name]:
                 self.give(inside(clip.FONTS, name))
             case ["run", name, *rest]:
@@ -215,17 +188,6 @@ class Studio(BaseHTTPRequestHandler):
             case _:
                 self.give(inside(ROOT / "studio", *(parts or ["index.html"])))
 
-    def signed_in(self, app):
-        try:
-            accounts.finish(app, dict(parse_qsl(urlsplit(self.path).query)))
-            account(app, "refresh", {}, "")
-        except accounts.Failed as no:
-            accounts.said(app, str(no))
-        self.send_response(302)
-        self.send_header("Location", f"http://{came_from.get(app) or self.headers['Host']}/#/analytics/{app}")
-        self.send_header("Content-Length", 0)
-        self.end_headers()
-
     def act(self, parts):
         asked = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or "{}")
         match parts:
@@ -235,8 +197,6 @@ class Studio(BaseHTTPRequestHandler):
                 change(name, asked)
             case ["api", "job", "stop"]:
                 job.stop()
-            case ["api", "accounts", app, act]:
-                return self.answer(account(app, act, asked, self.headers["Host"]))
             case _:
                 raise Refused(404, "Not found")
         self.answer(job.now())
@@ -283,7 +243,6 @@ def main():
     except OSError:
         webbrowser.open(f"http://localhost:{PORT}")
         raise SystemExit("Studio was open already, so here it is again.")
-    threading.Thread(target=accounts.stay_fresh, daemon=True).start()
     print(f"Studio is open at http://localhost:{PORT}. Close this window to stop it.")
     if "--quiet" not in sys.argv:
         webbrowser.open(f"http://localhost:{PORT}")

@@ -18,25 +18,19 @@ On a Mac or Linux: `python3 setup/install.py` once, then `python3 _tools/clip.py
 
 ## Studio
 
-`studio.cmd` opens the engine in your browser, with the rest of a creator's week around it. Drop recordings on **Clip**, change the moments it chose, and open any result in the editor.
+`studio.cmd` opens the engine in your browser, with the rest of a creator's week around it. Drop recordings on **Clip**, change the moments it chose, and make them again.
 
-**Clip** runs the engine, and **Analytics** reads your own numbers once you connect an account. The other five areas (Plan, Create, Edit, Publish, Payment) are front ends: you can use them and they remember what you do in that browser, but they run on sample data and nothing is sent anywhere. The editor works on real video, but cannot export one yet. [_meta/studio.md](_meta/studio.md) lists what it has and what it does not.
+Only **Clip** does real work behind the screen. The other three are front ends: they start with sample data, they remember what you do in that browser, and nothing is sent anywhere.
+
+- **Plan** holds every video as one record, from Idea to Published, with its script, shot list and teleprompter. The list, calendar and board sit under each other on one page.
+- **Publish** holds every post the same way, each linked to its video. **Publish** on a finished clip adds a draft for each app.
+- **Payment** keeps the companies you work with, the people there, each deal's stage and next step, and what is late.
+
+[_meta/studio.md](_meta/studio.md) says what is connected and why the three are set up this way.
 
 ### Your own font and caption colour
 
-On **Clip**, open **How captions look**. Add any `.ttf` or `.otf` file, pick a background on the colour wheel, and make the video again. The letters turn black or white, whichever reads better. **Keep for new videos** uses the same look from then on. The editor has the same fonts and wheel.
-
-### Your numbers from TikTok, Instagram and YouTube
-
-**Analytics** has a tab for each app, your best clips at the top, and a page for every clip. Press **Connect an account** and follow the steps there. You need your own free developer app with each company.
-
-| | What it needs | What it cannot tell you |
-|---|---|---|
-| YouTube Shorts | a Google Cloud project. While that is marked as testing, you sign in again every 7 days | which videos are Shorts: upright ones of up to 3 minutes are counted |
-| Instagram Reels | a creator or business account | where people leave, and views per day from before you connected |
-| TikTok | an app in sandbox mode with your account added | watch time, where people leave, and views per day from before you connected |
-
-It only reads. The keys and numbers stay in `~/.clipping-engine` on your computer as plain text, and **Disconnect** deletes them. This has been tested against stand-ins for the three services, not yet with real accounts.
+On **Clip**, open **How captions look**. Add any `.ttf` or `.otf` file, pick a background on the colour wheel, and make the video again. The letters turn black or white, whichever reads better. **Keep for new videos** uses the same look from then on.
 
 ## What you get
 
@@ -74,7 +68,7 @@ Copy [_templates/brief.md](_templates/brief.md) next to your clips and fill it i
 
 The program hears loudness and wording. It does not understand a joke. An agent does, and there are two ways to use one.
 
-**From any chat, through MCP.** On **Clip**, press **Connect an AI agent** and copy the command for Claude, ChatGPT, Gemini or another agent. It can then make videos, change the moments, restyle captions and look up your best clips. It cannot post. ChatGPT in the browser needs OpenAI's tunnel on a Business, Enterprise or Edu plan.
+**From any chat, through MCP.** On **Clip**, press **Connect an AI agent** and copy the command for Claude, ChatGPT, Gemini or another agent. It can then make videos, change the moments and restyle captions. It cannot post. ChatGPT in the browser needs OpenAI's tunnel on a Business, Enterprise or Edu plan.
 
 **Inside this folder.** Open this folder in Claude Code, or any agent that reads `AGENTS.md`, and say "make a reel from these clips". It reads the transcripts, picks with some judgement, writes titles, and stops after each step so you can look.
 

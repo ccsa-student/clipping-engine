@@ -6,7 +6,6 @@ import time
 import pytest
 from mcp import Client
 
-import accounts
 import agent
 import clip
 import studio
@@ -18,9 +17,6 @@ def use(tmp_path, monkeypatch):
     monkeypatch.setattr(studio, "ENGINE", [sys.executable, "-c", "print('runs/made'); print('watch')"])
     monkeypatch.setattr(studio, "job", studio.Job())
     monkeypatch.setattr(studio, "PORT", 18790)
-    monkeypatch.setattr(accounts, "KEYS", tmp_path / "accounts.json")
-    monkeypatch.setattr(accounts, "STATS", tmp_path / "stats.json")
-    accounts.keep(accounts.STATS, {"tiktok": {"videos": [{"id": "a", "title": "Hit", "views": 900, "posted": "2026-12-01"}], "history": {"a": {"2026-12-02": 900}}}})
     run = tmp_path / "runs" / "talk"
     clip.write(run / "run.yaml", {"shape": "reel", "clips": [str(tmp_path / "a.mp4")]})
     clip.write(run / "02_pick" / "picks.yaml", {"picks": [{"clip": "a.mp4", "start": 1, "end": 4, "says": "one"}], "runners_up": []})
@@ -67,14 +63,9 @@ def test_an_agent_sets_the_caption_style(use):
     assert "not a colour" in use("style_captions", name="talk", background="yellow")
 
 
-def test_an_agent_sees_the_best_clips_and_one_of_them(use):
-    assert use("best_clips")["result"][0]["title"] == "Hit"
-    assert use("clip_analytics", app="tiktok", id="a")["title"] == "Hit"
-
-
 def test_tools_that_only_read_say_so():
     async def go():
         async with Client(agent.server) as client:
             return (await client.list_tools()).tools
     told = {t.name: t.annotations.read_only_hint for t in asyncio.run(go())}
-    assert told == {"make_videos": False, "progress": True, "list_videos": True, "read_videos": True, "choose_moments": False, "style_captions": False, "best_clips": True, "clip_analytics": True}
+    assert told == {"make_videos": False, "progress": True, "list_videos": True, "read_videos": True, "choose_moments": False, "style_captions": False}
