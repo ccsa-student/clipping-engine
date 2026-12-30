@@ -1,16 +1,22 @@
 import { ask, button, clock, copy, field, h, head, notice, put, select } from "./kit.js"
+import { TEXTS } from "./edit-look.js"
+import { addFont, fonts, own } from "./fonts.js"
+import { readable } from "./hsl.js"
+import { wheel } from "./wheel.js"
+import agents from "./agents.js"
 
 const STEPS = [["watch", "Hearing the words"], ["pick", "Choosing moments"], ["frame", "Fitting to a phone"], ["render", "Making the videos"], ["post", "Covers and checks"]]
 const TYPES = /\.(mp4|mov|mkv|webm|m4v|avi|ts|flv)$/i
 const LAYOUTS = { auto: "Decide for me", full: "One tall crop", stack: "People stacked", cam_top: "Webcam on top", cam_under: "Webcam underneath", cam_float: "Webcam floating", fit: "Whole picture", as_is: "Leave as it is" }
+const OWN = { tiktok: "TikTok caption", reels: "Reels box", shorts: "Shorts classic" }
 const at = (...parts) => "/" + parts.map(encodeURIComponent).join("/")
 const poster = run => run.videos[0]?.posts[0] && at("run", run.name, "05_post", run.videos[0].name, `${run.videos[0].posts[0].file}-cover.jpg`)
 const spoken = name => name.replace(/^\d{4}-\d\d-\d\d-/, "").replaceAll("-", " ").replace(/^./, c => c.toUpperCase())
 
 export default function clips(page, wanted) {
-  let runs = [], job = { running: false, lines: [] }, open = wanted, shape = "reel", app = 0, which = 0, sending = "", timer, gone = false, changed = false, byFolder = false
+  let runs = [], job = { running: false, lines: [] }, open = wanted, shape = "reel", app = 0, which = 0, sending = "", timer, gone = false, changed = false, byFolder = false, mine = [], styling = false, keeping = false
   const top = h("div", { className: "stack" }), right = h("div", { className: "stack", style: { "margin-top": "20px" } }), wide = new Set()
-  put(page, head("Clip", "Long recordings in, the best moments out as vertical videos."), top, right)
+  put(page, head("Clip", "Long recordings in, the best moments out as vertical videos.", button("Connect an AI agent", agents)), top, right)
 
   const now = () => runs.find(r => r.name === open)
   const busy = () => job.running || sending
@@ -82,7 +88,7 @@ export default function clips(page, wanted) {
 
   function detail() {
     const run = now()
-    put(right, (job.running || job.failed || job.stopped) && running(), run?.videos.length ? [result(run), moments(run)] : !job.running && h("section", { className: "panel" },
+    put(right, (job.running || job.failed || job.stopped) && running(), run?.videos.length ? [result(run), styles(run), moments(run)] : !job.running && h("section", { className: "panel" },
       h("h2", {}, run ? "This one was not finished" : "Start with a recording"), h("p", { className: "soft" }, run ? "Nothing was made from it. Make it again to finish." : "Six clips with half an hour of footage take about three minutes with an NVIDIA card. Without one, plan on a bit longer than the footage itself."),
       run?.picks.length > 0 && button("Finish it", () => go(() => ask(at("api", "runs", run.name, "picks"), { picks: run.picks, runners_up: run.runners_up })), { className: "main", disabled: busy() })))
   }
@@ -103,6 +109,26 @@ export default function clips(page, wanted) {
         h("ul", { className: "checks" }, bad.map(([, line]) => h("li", { className: "bad" }, line)), run.by_hand.map(line => h("li", {}, line))))))
   }
 
+  const make = run => { changed = false; go(() => ask(at("api", "runs", run.name, "picks"), { picks: run.picks, runners_up: run.runners_up, style: run.style, keep: keeping })).then(detail) }
+
+  function styles(run) {
+    const style = run.style, video = run.videos[which] ?? run.videos[0], post = video.posts[app] ?? video.posts[0], usual = TEXTS[OWN[post.file]], k = 0.2
+    const line = run.picks.find(p => p.says)?.says.split(" ").slice(0, 4).join(" ") || "Your words here", words = h("span", {}, line)
+    const paint = () => {
+      const box = style.background || usual.box
+      Object.assign(words.style, { font: `${style.font ? 700 : usual.weight} ${usual.size * k}px/1.25 "${style.font ? own(style.font) : usual.font}"`, color: style.background ? readable(style.background) : usual.color, background: box || "none", padding: box ? "6px 9px" : 0, webkitTextStroke: usual.outline && !style.background ? `${usual.outline * k}px #000` : "", paintOrder: "stroke fill", textShadow: usual.shadow && !style.background ? "0 1px 3px #000b" : "none" })
+    }
+    const change = act => { act(); changed = true; box.replaceWith(box = styles(run)) }
+    let box = h("details", { className: "panel look", open: styling, ontoggle: e => styling = e.target.open }, h("summary", {}, h("h2", {}, "How captions look"), h("span", { className: "soft" }, [style.font.replace(/\.\w+$/, "") || "Each app's own", style.background && `on ${style.background}`].filter(Boolean).join(" "))),
+      h("div", { className: "lookset" }, h("div", { className: "sampleframe" }, h("video", { muted: true, preload: "metadata", src: `${at("run", run.name, "04_render", video.name, "clean.mp4")}#t=1` }), words),
+        h("div", { className: "stack" }, field("Font", h("div", { className: "actions" }, select([["", "Each app's own"], ...mine.map(n => [n, n.replace(/\.\w+$/, "")])], style.font, v => change(() => style.font = v), { ariaLabel: "Font" }), button("Add a font", () => addFont(name => { mine = [...new Set([...mine, name])].sort(); change(() => style.font = name) })))),
+          style.font && h("label", {}, h("input", { type: "checkbox", checked: style.titles, onchange: e => change(() => style.titles = e.target.checked) }), " Use it for the words on top as well"),
+          h("div", { className: "stack", style: { gap: "8px" } }, h("span", { className: "soft" }, "Background"), h("div", { className: "tabs" }, [["", "Each app's own"], ["#ffe14a", "A colour"]].map(([v, label]) => button(label, () => change(() => style.background = v), { ariaPressed: String(!style.background === !v) }))), style.background && wheel(style.background, v => { style.background = v; changed = true; paint() })),
+          h("div", { className: "actions" }, button("Make it again", () => make(run), { className: "main", disabled: busy() }), h("label", {}, h("input", { type: "checkbox", checked: keeping, onchange: e => keeping = e.target.checked }), " Keep for new videos")))))
+    paint()
+    return box
+  }
+
   function moments(run) {
     const picks = run.picks, spare = run.runners_up, redo = () => { changed = true; again.replaceWith(again = moments(run)) }
     const number = (p, key) => h("input", { type: "number", step: 0.1, min: 0, value: p[key], onchange: e => { p[key] = Number(e.target.value); redo() } })
@@ -118,7 +144,7 @@ export default function clips(page, wanted) {
           field("Captions", h("textarea", { rows: 2, value: p.says ?? "", onchange: e => { p.says = e.target.value; changed = true } })), p.why && h("p", { className: "soft", style: { margin: 0 } }, `${p.why.replace(/^./, c => c.toUpperCase())}.`)))
     }
     let again = h("section", { className: "panel" }, h("div", { className: "between", style: { "margin-bottom": "12px" } }, h("h2", {}, "The moments it chose"),
-      button("Make it again", () => { changed = false; go(() => ask(at("api", "runs", run.name, "picks"), { picks, runners_up: spare })).then(detail) }, { disabled: busy() })),
+      button("Make it again", () => make(run), { disabled: busy() })),
       picks.map(row), spare.length > 0 && h("details", { className: "fold", style: { "border-top": "1px solid var(--line)", "padding-top": "16px" } }, h("summary", {}, `${spare.length} more it nearly chose`),
         h("table", {}, spare.map((p, i) => h("tr", {}, h("td", { className: "soft num nowrap", style: { "text-align": "left" } }, `${p.clip} ${clock(p.start)}`), h("td", {}, p.says || "Nobody talks here"),
           h("td", {}, button("Use it", () => { picks.push(...spare.splice(i, 1)); redo() })))))))
@@ -126,6 +152,6 @@ export default function clips(page, wanted) {
   }
 
   side()
-  look().then(detail, e => { put(right, h("section", { className: "panel" }, h("h2", {}, "The engine is not answering"), h("p", {}, e.message))) })
+  fonts().then(names => { mine = names }, () => {}).then(look).then(detail, e => { put(right, h("section", { className: "panel" }, h("h2", {}, "The engine is not answering"), h("p", {}, e.message))) })
   return () => { gone = true; clearTimeout(timer) }
 }

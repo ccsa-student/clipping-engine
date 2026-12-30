@@ -3,7 +3,7 @@ import re
 
 import yaml
 
-TEXT = "title|text|says|layout|handle|mark|mark_at|closing|campaign|link|disclosure|watermark|watermark_at"
+TEXT = "title|text|says|layout|handle|mark|mark_at|closing|campaign|link|disclosure|watermark|watermark_at|font|background"
 LIST = "hashtags|mentions|platforms|sources|say|avoid|names|bleep|by_hand"
 
 

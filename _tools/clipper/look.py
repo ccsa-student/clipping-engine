@@ -9,6 +9,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFont
 W, H = 1080, 1920
 PICTURES = ".png", ".jpg", ".jpeg", ".webp"
 OUTLINE = {"color": "#000000", "width": 0.06}
+BOX = {"x": 0.42, "top": 0.5, "bottom": 0.47, "radius": 0.2, "hug": True}
 SHARED = Path(__file__).parents[2] / "_shared"
 
 
@@ -28,12 +29,42 @@ def load_font(path, size, axes):
     return f
 
 
+def own_font(path):
+    face = load_font(path, 74, ())
+    try:
+        axes = {a["name"].decode(): a for a in face.get_variation_axes()}
+    except OSError:
+        axes = {}
+    chosen = {name: a["default"] for name, a in axes.items()}
+    if "Weight" in axes:
+        chosen["Weight"] = min(max(700, axes["Weight"]["minimum"]), axes["Weight"]["maximum"])
+    return {"font": path, "axes": chosen, "word_gap": 0}
+
+
+def readable_on(color):
+    light = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in (c / 255 for c in ImageColor.getrgb(color))]
+    return "#000000" if np.dot(light, (0.2126, 0.7152, 0.0722)) > 0.179 else "#FFFFFF"
+
+
+def styled(font="", background="", title=False):
+    face, looks = own_font(font) if font else {}, {}
+    for name, p in platforms().items():
+        caption = p["caption"] | face
+        if background:
+            box = (caption.get("box") or p["title"].get("box") or BOX) | {"color": background}
+            caption = {k: caption[k] for k in caption if k not in ("outline", "shadow")} | {"color": readable_on(background), "box": box}
+        changed = {"caption": caption, "mark": p["caption"]} | ({"title": p["title"] | face} if title else {})
+        looks[name] = p | changed if face or background else p
+    return looks
+
+
 def font(p, kind):
-    return load_font(p["font"], p[kind]["size"], tuple(p.get("axes", {}).items()))
+    style = p | p[kind]
+    return load_font(style["font"], style["size"], tuple(style.get("axes", {}).items()))
 
 
 def measure(p, kind):
-    f, gap = font(p, kind), p[kind]["size"] * p.get("word_gap", 0)
+    f, gap = font(p, kind), p[kind]["size"] * (p | p[kind]).get("word_gap", 0)
     return lambda line: f.getlength(line) + gap * line.count(" ")
 
 
@@ -99,7 +130,9 @@ def draw(p, kind, text):
     p = sized(p, kind, text)
     style, f, lines = p[kind], font(p, kind), wrap(p, kind, text)
     size, (px, top, bottom) = style["size"], margins(p, kind)
-    cap = -f.getbbox("H", anchor="ls")[1]
+    cap, edge = -f.getbbox("H", anchor="ls")[1], round(size * style.get("outline", {"width": 0})["width"])
+    top = max(top, edge + 2 - f.getbbox(lines[0], anchor="ls")[1] - cap)
+    bottom = max(bottom, edge + 2 + f.getbbox(lines[-1], anchor="ls")[3])
     pitch = round(size * p["line"])
     length = measure(p, kind)
     widths = [length(l) for l in lines]
@@ -151,7 +184,7 @@ def logo(path):
 
 
 def mark(p, text, corner):
-    sprite = logo(text) if is_picture(text) else draw(p | {"mark": {"outline": OUTLINE} | p["caption"] | {"size": 52}}, "mark", text)
+    sprite = logo(text) if is_picture(text) else draw(p | {"mark": {"outline": OUTLINE} | p.get("mark", p["caption"]) | {"size": 52}}, "mark", text)
     (h, w), safe = sprite.shape[:2], p["safe"]
     left = safe["left"] if "left" in corner else W - safe["right"] - w
     top = safe["top"] if "top" in corner else H - safe["bottom"] - h

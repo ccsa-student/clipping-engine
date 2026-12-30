@@ -25,6 +25,8 @@ from clipper.notes import read, settings, write
 
 RUNS = ROOT / "runs"
 PARTS = HOME / "parts"
+FONTS = HOME / "fonts"
+STYLE = HOME / "style.yaml"
 VIDEO = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi", ".ts", ".flv"}
 STAGES = ["watch", "pick", "frame", "render", "post"]
 APPS = {"instagram": "reels", "instagram reels": "reels", "youtube": "shorts", "youtube shorts": "shorts"}
@@ -38,6 +40,10 @@ PICKS_NOTE = """# The order here is the order in the video. Change it, delete a 
 FRAMES_NOTE = """# crops: left, top, width and height in the clip's own pixels, one line per panel from top to bottom.
 # moves: when the crop slides, and to which left edge. title and text: how far down the words sit, out of 1920.
 # Changing a pick's clip, start, end or layout in picks.yaml frames that pick again and drops the edits made to it here.
+"""
+STYLE_NOTE = """# How captions look in this run. Blank means each app's own.
+# font: the name of a .ttf or .otf file in .clipping-engine/fonts, in your user folder. background: a colour such as "#ffe14a", behind the words.
+# titles: true uses the font for the words on top as well.
 """
 POSTS_NOTE = """# Blank means automatic. text and title: the video's opening line, so write your own before posting. title: YouTube only.
 # For several lines, write |- after text: and put the lines below it, further in.
@@ -62,6 +68,23 @@ def brief(run):
     return terms | {"platforms": platforms, "seconds": [1, *span][-2:] if span else [], "payout": paid, "per_1000_views": sum(rate[:1])}
 
 
+def style(run):
+    note = run / "style.yaml"
+    return {"font": "", "background": "", "titles": False} | (read(note, typed=True) if note.exists() else {})
+
+
+def looks(asked):
+    font, behind = asked["font"] and FONTS / asked["font"], asked["background"]
+    if font and not font.is_file():
+        raise SystemExit(f"style.yaml: {asked['font']} is not in {FONTS}")
+    if behind and not re.fullmatch(r"#[0-9a-fA-F]{6}", behind):
+        raise SystemExit(f"style.yaml: {behind} is not a colour such as #ffe14a")
+    try:
+        return look.styled(str(font or ""), behind, asked["titles"])
+    except OSError:
+        raise SystemExit(f"style.yaml: {asked['font']} is not a font this can use")
+
+
 def readable(video):
     try:
         return media.probe(video)
@@ -82,6 +105,8 @@ def start(files, shape, terms=None):
     while run.exists():
         run = run.with_name(re.sub(r"(-v\d+)?$", lambda m: f"-v{int((m[0] or '-v1')[2:]) + 1}", run.name, count=1))
     write(run / "run.yaml", {"shape": shape, "clips": [str(v) for v in videos]})
+    if STYLE.exists():
+        shutil.copy(STYLE, run / "style.yaml")
     if terms:
         shutil.copy(terms, run / "brief.md")
         if (logo := terms.parent / brief(run)["watermark"]).is_file():
@@ -214,16 +239,16 @@ def marks(run, own, terms):
 
 
 def compose(run, picks, shots, clips):
-    own, terms, looks = brand(), brief(run), look.platforms()
+    own, terms, styles, font = brand(), brief(run), looks(style(run)), style(run)["font"]
     fps, always = cut.rate(picks, clips), marks(run, own, terms)
     parts = cut.timeline(picks, shots, clips, fps)
     texts = {"clean": [(0, parts[-1]["at"] + parts[-1]["frames"], [])]}
     for name in terms["platforms"]:
-        lines = cut.captions(picks, parts, clips, fps, looks[name], own["bleep"])
+        lines = cut.captions(picks, parts, clips, fps, styles[name], own["bleep"])
         texts[name] = cut.events(parts, lines, [p["title"] for p in picks], fps, always, own["closing"])
     return {"fps": fps, "parts": parts, "texts": texts, "subtitles": cut.captions(picks, parts, clips, fps, banned=own["bleep"]),
             "rude": {i: cut.rude(p, clips, own["bleep"]) for i, p in enumerate(picks)},
-            "made_from": [clips[p["clip"]].get("stamp") for p in picks] + [stamp(Path(t)) for _, t, _ in always if look.is_picture(t)]}
+            "made_from": [clips[p["clip"]].get("stamp") for p in picks] + [stamp(Path(t)) for _, t, _ in always if look.is_picture(t)] + [stamp(FONTS / f) for f in [font] if f]}
 
 
 def only(folder, names):
@@ -233,11 +258,11 @@ def only(folder, names):
 
 
 def rendered(run):
-    names = []
+    names, styles = [], looks(style(run))
     for name, picks, plan, clips in videos(run):
         names.append(name)
         out, cache = run / "04_render" / name, PARTS / run.name / name
-        made, now = cache / "made.txt", hashlib.sha1(repr((plan, look.platforms())).encode()).hexdigest()
+        made, now = cache / "made.txt", hashlib.sha1(repr((plan, styles)).encode()).hexdigest()
         if made.exists() and made.read_text() == now and all((out / f"{t}.mp4").exists() for t in plan["texts"]):
             continue
         for file in {clips[p["clip"]]["file"] for p in picks}:
@@ -246,7 +271,7 @@ def rendered(run):
         print(f"  rendering {name}")
         out.mkdir(parents=True, exist_ok=True)
         fps, parts = plan["fps"], plan["parts"]
-        used = render.video([clips[p["clip"]] for p in parts], parts, render.mix(parts, clips, fps, plan["rude"]), plan["texts"], fps, cache, out)
+        used = render.video([clips[p["clip"]] for p in parts], parts, render.mix(parts, clips, fps, plan["rude"]), plan["texts"], fps, cache, out, styles)
         for old in set(cache.glob("*.mp4")) - set(used):
             old.unlink()
         (out / "captions.srt").write_text(post.srt(plan["subtitles"], fps), "utf-8")
@@ -266,7 +291,7 @@ def entries(note, videos):
 
 
 def posted(run):
-    note, own, terms, looks, made = run / "05_post" / "posts.yaml", brand(), brief(run), look.platforms(), list(videos(run))
+    note, own, terms, styles, made = run / "05_post" / "posts.yaml", brand(), brief(run), looks(style(run)), list(videos(run))
     posts, checked, shown, by_hand = entries(note, [(name, picks) for name, picks, *_ in made]), {}, [], []
     for (name, picks, plan, clips), entry in zip(made, posts):
         source, out = run / "04_render" / name, run / "05_post" / name
@@ -279,13 +304,16 @@ def posted(run):
         seen = [f * 2 for f in frame.detect(np.stack(list(media.frames(clean, 0, clean["duration"], proof.SAMPLES, 540))))]
         lines, told = proof.sources([p["clip"] for p in picks], terms), []
         for each in terms["platforms"]:
-            p, events = looks[each], plan["texts"][each]
+            p, events = styles[each], plan["texts"][each]
             title, text = post.written(p, filled, own, terms)
             save(out / f"{each}-cover.jpg", cover.titled(p, picture, on_cover, face))
             told.append({"file": each, "name": p["name"], "title": title, "text": text})
             words = " ".join([on_cover, *(t for _, _, texts in events for kind, t, _ in texts if kind != "mark")])
             lines += proof.technical(source / f"{each}.mp4", p, terms) + proof.covering(p, events, seen, plan["fps"]) + post.wording(p, title, text, terms, words)
-            lines += [(not (lost := proof.missing(p, words)), f"{p['name']} font has every letter" + (f" except {lost}" if lost else ""))]
+            on_top = " ".join([on_cover, *(t for _, _, texts in events for kind, t, _ in texts if kind == "title")])
+            spoken = " ".join(t for _, _, texts in events for kind, t, _ in texts if kind == "caption")
+            lost = "".join(sorted({*proof.missing(p, spoken), *proof.missing(p, on_top, "title")}))
+            lines += [(not lost, f"{p['name']} font has every letter" + (f" except {lost}" if lost else ""))]
             by_hand += proof.low(p, events, plan["fps"])
         (out / "post.md").write_text("\n".join(f"# {t['name']}\n\n" + f"Title: {t['title']}\n\n" * bool(t["title"]) + f"{t['text']}\n" for t in told), "utf-8")
         by_hand += proof.soft(plan["parts"]) + proof.unsaid(name, picks, clips)

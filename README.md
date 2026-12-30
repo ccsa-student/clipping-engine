@@ -1,6 +1,6 @@
 # Clipping Engine
 
-Drag video clips in, get vertical videos for TikTok, Instagram Reels and YouTube Shorts out. It finds the best moments, cuts the dead air, fits the picture to a phone and writes captions in each app's own default style. Everything happens on your computer: no account, nothing uploaded, nothing posted for you.
+Drag video clips in, get vertical videos for TikTok, Instagram Reels and YouTube Shorts out. It finds the best moments, cuts the dead air, fits the picture to a phone and writes captions in each app's own default style. The videos are made on your computer: no account needed, nothing uploaded, nothing posted for you.
 
 ![A wide original above, the vertical result below, in six layouts](_shared/layouts.svg)
 
@@ -20,7 +20,23 @@ On a Mac or Linux: `python3 setup/install.py` once, then `python3 _tools/clip.py
 
 `studio.cmd` opens the engine in your browser, with the rest of a creator's week around it. Drop recordings on **Clip**, change the moments it chose, and open any result in the editor.
 
-Only **Clip** does real work behind the screen. The other six areas (Plan, Create, Edit, Publish, Payment, Analytics) are front ends: you can use them and they remember what you do in that browser, but they run on sample data and nothing is sent anywhere. The editor works on real video, but cannot export one yet. [_meta/studio.md](_meta/studio.md) lists what it has and what it does not.
+**Clip** runs the engine, and **Analytics** reads your own numbers once you connect an account. The other five areas (Plan, Create, Edit, Publish, Payment) are front ends: you can use them and they remember what you do in that browser, but they run on sample data and nothing is sent anywhere. The editor works on real video, but cannot export one yet. [_meta/studio.md](_meta/studio.md) lists what it has and what it does not.
+
+### Your own font and caption colour
+
+On **Clip**, open **How captions look**. Add any `.ttf` or `.otf` file, pick a background on the colour wheel, and make the video again. The letters turn black or white, whichever reads better. **Keep for new videos** uses the same look from then on. The editor has the same fonts and wheel.
+
+### Your numbers from TikTok, Instagram and YouTube
+
+**Analytics** has a tab for each app, your best clips at the top, and a page for every clip. Press **Connect an account** and follow the steps there. You need your own free developer app with each company.
+
+| | What it needs | What it cannot tell you |
+|---|---|---|
+| YouTube Shorts | a Google Cloud project. While that is marked as testing, you sign in again every 7 days | which videos are Shorts: upright ones of up to 3 minutes are counted |
+| Instagram Reels | a creator or business account | where people leave, and views per day from before you connected |
+| TikTok | an app in sandbox mode with your account added | watch time, where people leave, and views per day from before you connected |
+
+It only reads. The keys and numbers stay in `~/.clipping-engine` on your computer as plain text, and **Disconnect** deletes them. This has been tested against stand-ins for the three services, not yet with real accounts.
 
 ## What you get
 
@@ -56,7 +72,11 @@ Copy [_templates/brief.md](_templates/brief.md) next to your clips and fill it i
 
 ## With an AI agent
 
-The program hears loudness and wording. It does not understand a joke. Open this folder in Claude Code, or any agent that reads `AGENTS.md`, and say "make a reel from these clips". It reads the transcripts, picks with some judgement, writes titles, and stops after each step so you can look.
+The program hears loudness and wording. It does not understand a joke. An agent does, and there are two ways to use one.
+
+**From any chat, through MCP.** On **Clip**, press **Connect an AI agent** and copy the command for Claude, ChatGPT, Gemini or another agent. It can then make videos, change the moments, restyle captions and look up your best clips. It cannot post. ChatGPT in the browser needs OpenAI's tunnel on a Business, Enterprise or Edu plan.
+
+**Inside this folder.** Open this folder in Claude Code, or any agent that reads `AGENTS.md`, and say "make a reel from these clips". It reads the transcripts, picks with some judgement, writes titles, and stops after each step so you can look.
 
 ## No NVIDIA card?
 

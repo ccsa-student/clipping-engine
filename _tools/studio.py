@@ -9,8 +9,11 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
+from PIL import ImageFont
+
+import accounts
 import clip
 
 ROOT, RUNS = clip.ROOT, clip.RUNS
@@ -29,7 +32,7 @@ class Job:
             if self.process and self.process.poll() is None:
                 raise Refused(409, "Another job is still running. Wait for it, or stop it first.")
             self.run, self.lines, self.stopped = run, [], False
-            self.process = subprocess.Popen([*ENGINE, *asked], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+            self.process = subprocess.Popen([*ENGINE, *asked], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                             errors="replace", env=os.environ | {"PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"})
             threading.Thread(target=self.listen, args=[self.process], daemon=True).start()
 
@@ -57,7 +60,7 @@ class Refused(Exception):
     pass
 
 
-job = Job()
+job, came_from = Job(), {}
 
 
 def inside(folder, *parts):
@@ -74,7 +77,7 @@ def told(run):
     moments = clip.read(picks, typed=True) if picks.exists() else {}
     return {"name": run.name, "shape": about["shape"], "clips": [Path(c).name for c in about["clips"]], "videos": shown["videos"], "by_hand": shown["by_hand"],
             "check": check.read_text("utf-8").splitlines()[0] if check.exists() else "", "made": run.stat().st_ctime,
-            "picks": moments.get("picks") or [], "runners_up": moments.get("runners_up") or [], "layouts": clip.frame.LAYOUTS}
+            "picks": moments.get("picks") or [], "runners_up": moments.get("runners_up") or [], "layouts": clip.frame.LAYOUTS, "style": clip.style(run)}
 
 
 def runs():
@@ -93,8 +96,38 @@ def change(name, asked):
     run = inside(RUNS, name)
     if job.now()["running"]:
         raise Refused(409, "Another job is still running. Wait for it, or stop it first.")
+    if style := asked.get("style"):
+        style = {"font": style.get("font", ""), "background": style.get("background", ""), "titles": bool(style.get("titles"))}
+        try:
+            clip.looks(style)
+        except SystemExit as no:
+            raise Refused(400, str(no).removeprefix("style.yaml: "))
+        for file in [run / "style.yaml"] + [clip.STYLE] * bool(asked.get("keep")):
+            clip.write(file, style, clip.STYLE_NOTE)
     clip.write(run / "02_pick" / "picks.yaml", {k: asked[k] for k in ("picks", "runners_up")}, clip.PICKS_NOTE)
     job.start([str(run)], name)
+
+
+def account(app, act, asked, home):
+    if app not in accounts.APPS:
+        raise Refused(404, "Not found")
+    if act == "leave":
+        accounts.leave(app)
+        return {}
+    if act == "connect":
+        if not asked.get("secret", "").strip() or app != "reels" and not asked.get("id", "").strip():
+            raise Refused(400, "Fill in every field first.")
+        came_from[app] = home
+        accounts.said(app, "")
+        if go := accounts.begin(app, asked, f"http://127.0.0.1:{home.partition(':')[2]}"):
+            return {"go": go}
+    accounts.busy.add(app)
+    threading.Thread(target=accounts.refresh, args=[app], daemon=True).start()
+    return {}
+
+
+def fonts():
+    return sorted(f.name for f in clip.FONTS.iterdir() if f.suffix.lower() in (".ttf", ".otf")) if clip.FONTS.exists() else []
 
 
 class Studio(BaseHTTPRequestHandler):
@@ -141,6 +174,8 @@ class Studio(BaseHTTPRequestHandler):
         except Refused as no:
             self.close_connection = True
             self.answer({"error": no.args[1]}, no.args[0])
+        except accounts.Failed as no:
+            self.answer({"error": str(no)}, 502)
         except ConnectionError:
             self.close_connection = True
 
@@ -159,6 +194,18 @@ class Studio(BaseHTTPRequestHandler):
                 self.answer(runs())
             case ["api", "job"]:
                 self.answer(job.now())
+            case ["api", "stats"]:
+                self.answer(accounts.state())
+            case ["api", "stats", app, name]:
+                self.answer(accounts.one(app, name))
+            case ["api", "fonts"]:
+                self.answer(fonts())
+            case ["api", "agent"]:
+                self.answer({"command": sys.executable, "script": str(ROOT / "_tools" / "agent.py")})
+            case ["connected", app]:
+                self.signed_in(app)
+            case ["own-font", name]:
+                self.give(inside(clip.FONTS, name))
             case ["run", name, *rest]:
                 self.give(inside(inside(RUNS, name), *rest))
             case ["source", name, wanted]:
@@ -167,6 +214,17 @@ class Studio(BaseHTTPRequestHandler):
                 self.give(inside(ROOT / "_shared" / "fonts", *rest))
             case _:
                 self.give(inside(ROOT / "studio", *(parts or ["index.html"])))
+
+    def signed_in(self, app):
+        try:
+            accounts.finish(app, dict(parse_qsl(urlsplit(self.path).query)))
+            account(app, "refresh", {}, "")
+        except accounts.Failed as no:
+            accounts.said(app, str(no))
+        self.send_response(302)
+        self.send_header("Location", f"http://{came_from.get(app) or self.headers['Host']}/#/analytics/{app}")
+        self.send_header("Content-Length", 0)
+        self.end_headers()
 
     def act(self, parts):
         asked = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or "{}")
@@ -177,14 +235,22 @@ class Studio(BaseHTTPRequestHandler):
                 change(name, asked)
             case ["api", "job", "stop"]:
                 job.stop()
+            case ["api", "accounts", app, act]:
+                return self.answer(account(app, act, asked, self.headers["Host"]))
             case _:
                 raise Refused(404, "Not found")
         self.answer(job.now())
 
     def keep(self, parts):
-        if len(parts) != 4 or parts[:2] != ["api", "upload"]:
-            raise Refused(404, "Not found")
-        path = inside(inside(UPLOADS, parts[2]), parts[3])
+        match parts:
+            case ["api", "upload", batch, name]:
+                path = inside(inside(UPLOADS, batch), name)
+            case ["api", "fonts", name] if name.lower().endswith((".ttf", ".otf")):
+                path = inside(clip.FONTS, name)
+            case ["api", "fonts", _]:
+                raise Refused(400, "Choose a .ttf or .otf file. Unpack a downloaded .zip first.")
+            case _:
+                raise Refused(404, "Not found")
         path.parent.mkdir(parents=True, exist_ok=True)
         left = int(self.headers.get("Content-Length", 0))
         if left > shutil.disk_usage(path.parent).free:
@@ -193,6 +259,12 @@ class Studio(BaseHTTPRequestHandler):
             while left and (part := self.rfile.read(min(left, 1 << 20))):
                 file.write(part)
                 left -= len(part)
+        if parts[1] == "fonts":
+            try:
+                ImageFont.truetype(path, 74)
+            except OSError:
+                path.unlink()
+                raise Refused(400, f"{path.name} is not a font this can use")
         self.answer({"kept": path.name})
 
 
@@ -211,6 +283,7 @@ def main():
     except OSError:
         webbrowser.open(f"http://localhost:{PORT}")
         raise SystemExit("Studio was open already, so here it is again.")
+    threading.Thread(target=accounts.stay_fresh, daemon=True).start()
     print(f"Studio is open at http://localhost:{PORT}. Close this window to stop it.")
     if "--quiet" not in sys.argv:
         webbrowser.open(f"http://localhost:{PORT}")

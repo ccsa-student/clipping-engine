@@ -81,6 +81,37 @@ def test_changing_the_words_on_screen_renders_again(run):
     assert video.stat().st_mtime_ns > before
 
 
+def test_a_caption_style_renders_again_and_going_back_restores_the_apps_own(run):
+    video, note = run / "04_render" / "reel" / "tiktok.mp4", run / "style.yaml"
+    shutil.copy(clip.ROOT / "studio" / "inter" / "Inter.ttf", clip.FONTS / "Mine.ttf")
+    before = video.stat().st_mtime_ns
+    clip.write(note, {"font": "Mine.ttf", "background": "#ff00ff", "titles": False}, clip.STYLE_NOTE)
+    clip.rendered(run)
+    clip.posted(run)
+    assert video.stat().st_mtime_ns > before
+    picture = next(media.frames(media.probe(video), 2, 2.1, 30, 1080))
+    assert ((picture[..., 0] > 200) & (picture[..., 1] < 60) & (picture[..., 2] > 200)).sum() > 5000
+    note.unlink()
+    assert clip.looks(clip.style(run)) == clip.look.platforms()
+    clip.rendered(run)
+
+
+@pytest.mark.parametrize("asked, told", [({"font": "Gone.ttf"}, "Gone.ttf is not in"), ({"background": "pinkish"}, "pinkish is not a colour"), ({"font": "Broken.ttf"}, "Broken.ttf is not a font")])
+def test_a_style_that_cannot_be_used_is_named(asked, told, tmp_path):
+    (clip.FONTS / "Broken.ttf").write_bytes(b"not a font")
+    clip.write(tmp_path / "style.yaml", asked)
+    with pytest.raises(SystemExit, match=told):
+        clip.looks(clip.style(tmp_path))
+
+
+def test_a_new_run_starts_with_the_style_that_was_kept(run, tmp_path):
+    clip.write(clip.STYLE, {"background": "#ffe14a"})
+    made = clip.start([run.parents[1] / "talk"], "reel")
+    clip.STYLE.unlink()
+    assert clip.style(made)["background"] == "#ffe14a"
+    shutil.rmtree(made)
+
+
 @pytest.fixture
 def picks(run):
     note = run / "02_pick" / "picks.yaml"

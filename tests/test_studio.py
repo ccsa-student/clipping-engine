@@ -6,6 +6,7 @@ import time
 
 import pytest
 
+import accounts
 import clip
 import studio
 
@@ -18,6 +19,9 @@ def ask(tmp_path, monkeypatch):
     monkeypatch.setattr(studio, "UPLOADS", tmp_path / "uploads")
     monkeypatch.setattr(studio, "ENGINE", [sys.executable, "-c", "print('runs/made'); print('watch'); print('  watching a.mp4')"])
     monkeypatch.setattr(studio, "job", studio.Job())
+    monkeypatch.setattr(accounts, "KEYS", tmp_path / "accounts.json")
+    monkeypatch.setattr(accounts, "STATS", tmp_path / "stats.json")
+    monkeypatch.setattr(accounts, "refresh", accounts.busy.discard)
     run = tmp_path / "runs" / "talk"
     (run / "04_render" / "reel").mkdir(parents=True)
     (run / "04_render" / "reel" / "tiktok.mp4").write_bytes(bytes(range(100)))
@@ -104,3 +108,50 @@ def test_changed_moments_are_written_and_made(ask, tmp_path):
     saved = clip.read(tmp_path / "runs" / "talk" / "02_pick" / "picks.yaml", typed=True)
     assert saved["picks"][0]["title"] == "Rust vs Go: who wins" and saved["runners_up"][0]["says"] == "one"
     assert finished(ask)["run"] == "talk"
+
+
+INTER = (clip.ROOT / "studio" / "inter" / "Inter.ttf").read_bytes()
+
+
+def test_a_font_can_be_added_and_used_for_captions(ask, tmp_path):
+    assert ask("PUT", "/api/fonts/My%20Font.ttf", INTER)[0] == 200
+    assert "My Font.ttf" in ask("GET", "/api/fonts")[1] and ask("GET", "/own-font/My%20Font.ttf")[1] == INTER
+    asked = {"font": "My Font.ttf", "background": "#ffe14a", "titles": True}
+    assert ask("POST", "/api/runs/talk/picks", PICKS | {"style": asked, "keep": True})[0] == 200
+    finished(ask)
+    assert ask("GET", "/api/runs")[1][0]["style"] == asked == clip.style(clip.STYLE.parent)
+    clip.STYLE.unlink()
+
+
+@pytest.mark.parametrize("name, said", [("x.zip", "Unpack"), ("x.ttf", "not a font")])
+def test_a_file_that_is_no_font_is_not_kept(ask, name, said):
+    status, told = ask("PUT", f"/api/fonts/{name}", b"nothing")
+    assert status == 400 and said in told["error"] and name not in ask("GET", "/api/fonts")[1]
+
+
+def test_a_style_that_cannot_be_used_changes_nothing(ask, tmp_path):
+    status, told = ask("POST", "/api/runs/talk/picks", PICKS | {"style": {"font": "Gone.ttf"}})
+    assert status == 400 and "Gone.ttf" in told["error"] and not (tmp_path / "runs" / "talk" / "style.yaml").exists()
+
+
+def test_connecting_leaves_for_the_app_and_returns_to_analytics(ask, monkeypatch):
+    status, told = ask("POST", "/api/accounts/tiktok/connect", {"id": "me", "secret": "hush"}, Host="localhost:8790")
+    assert status == 200 and "redirect_uri=http%3A%2F%2F127.0.0.1%3A8790%2Fconnected%2Ftiktok" in told["go"]
+    monkeypatch.setattr(accounts, "ask", lambda *_, **__: {"access_token": "a", "refresh_token": "b", "expires_in": 60})
+    state = told["go"].split("state=")[1].split("&")[0]
+    assert ask("GET", f"/connected/tiktok?code=x&state={state}")[0] == 302
+    assert ask("GET", "/api/stats")[1]["tiktok"]["connected"]
+    ask("POST", "/api/accounts/tiktok/leave", {})
+    assert not ask("GET", "/api/stats")[1]["tiktok"]["connected"]
+
+
+def test_a_sign_in_that_was_refused_says_so(ask):
+    assert ask("GET", "/connected/shorts?error=access_denied&state=x")[0] == 302
+    told = ask("GET", "/api/stats")[1]["shorts"]
+    assert not told["connected"] and "not started here" in told["error"]
+
+
+def test_keys_are_needed_to_connect(ask):
+    assert ask("POST", "/api/accounts/shorts/connect", {"id": "me", "secret": " "})[0] == 400
+    assert ask("POST", "/api/accounts/myspace/connect", {"id": "me", "secret": "x"})[0] == 404
+    assert ask("GET", "/api/stats/tiktok/nope")[0] == 502

@@ -46,6 +46,14 @@ export function notice(text, act) {
   hide = setTimeout(() => box.className = "", act ? 8000 : 3500)
 }
 
+export function sheet(title, ...kids) {
+  const box = h("dialog", { className: "form", onclose: () => box.remove(), onclick: e => e.target === box && box.close() }, h("div", { className: "between" }, h("h2", {}, title), button("✕", () => box.close(), { className: "plain", ariaLabel: "Close" })), ...kids)
+  document.body.append(box)
+  box.showModal()
+  addEventListener("hashchange", () => box.close(), { once: true })
+  return box
+}
+
 export const copy = (text, what) => navigator.clipboard.writeText(text).then(() => notice(`${what} copied`), () => notice("The browser did not allow copying"))
 
 export function save(name, text, type = "text/plain") {

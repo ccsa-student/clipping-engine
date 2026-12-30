@@ -45,12 +45,23 @@ export const sample = {
 
 const wave = (i, a, b, c) => a * (1 + 0.22 * Math.sin(i / 7 * 2 * Math.PI) + 0.12 * Math.sin(i * b) + c * i / 90)
 const burst = (i, at, high) => i < at ? 0 : high * Math.exp(-(i - at) / 5)
-export const views = Array.from({ length: 90 }, (_, i) => ({
+const views = Array.from({ length: 90 }, (_, i) => ({
   date: from(i - 89), tiktok: Math.round(wave(i, 9200, 1.7, 0.5) + burst(i, 31, 46000) + burst(i, 74, 21000)), reels: Math.round(wave(i, 5400, 2.3, 0.35) + burst(i, 52, 17000)), shorts: Math.round(wave(i, 6900, 1.1, 0.8) + burst(i, 33, 19000) + burst(i, 76, 26000)),
 }))
-export const videos = [
+const videos = [
   { title: "The turntable that ate belts", topic: "Audio", views: 412000, watched: 0.61, follows: 3900, sales: 46 }, { title: "£3 radio, 40 years of dust", topic: "Audio", views: 288000, watched: 0.54, follows: 2100, sales: 31 },
   { title: "Never buy this soldering iron", topic: "Tools", views: 361000, watched: 0.47, follows: 1500, sales: 118 }, { title: "Twelve tools I kept", topic: "Tools", views: 94000, watched: 0.58, follows: 800, sales: 141 },
   { title: "Cassette deck, no parts left", topic: "Rescues", views: 173000, watched: 0.66, follows: 2700, sales: 12 }, { title: "Tip shop haul, all of it dead", topic: "Rescues", views: 139000, watched: 0.52, follows: 1200, sales: 9 }, { title: "Answering your questions, badly", topic: "Questions", views: 38000, watched: 0.33, follows: 140, sales: 4 },
 ]
-export const kept = [100, 89, 83, 80, 78, 77, 75, 74, 73, 71, 70, 69, 68, 61, 54, 49, 47, 46, 46, 45, 45, 44, 44, 43, 43, 42, 42, 41, 41, 40, 40, 39, 39, 38, 38, 37, 36, 33, 28]
+const kept = [100, 89, 83, 80, 78, 77, 75, 74, 73, 71, 70, 69, 68, 61, 54, 49, 47, 46, 46, 45, 45, 44, 44, 43, 43, 42, 42, 41, 41, 40, 40, 39, 39, 38, 38, 37, 36, 33, 28]
+
+const SHARE = { tiktok: [0.5, 0.31, 0.62, 0.2, 0.44, 0.5, 0.3], reels: [0.14, 0.24, 0.13, 0.42, 0.2, 0.33, 0.25], shorts: [0.36, 0.45, 0.25, 0.38, 0.36, 0.17, 0.45] }
+const seen = (total, age) => Array.from({ length: age + 1 }, (_, i) => Math.exp(-i / 4) + 0.012).map((v, _, all) => v / all.reduce((a, b) => a + b, 0) * total)
+export const channels = Object.fromEntries(Object.entries(SHARE).map(([app, share]) => {
+  const posts = videos.map((v, i) => {
+    const total = Math.round(v.views * share[i]), age = 9 + i * 11
+    return { ...v, app, id: `${app}-${i}`, posted: from(-age), seconds: 34 + i * 5, views: total, likes: Math.round(total * (0.04 + 0.009 * i)), comments: Math.round(total * 0.0021 * (i + 1)), shares: Math.round(total * 0.004 * (7 - i)), follows: app === "shorts" ? Math.round(v.follows * share[i]) : null,
+      watched: app === "shorts" ? v.watched : null, held: app === "reels" ? Math.round(v.watched * 22 * 10) / 10 : null, days: seen(total, age).map((n, d) => [from(d - age), Math.round(n)]), kept: app === "shorts" ? kept.map(k => Math.round(100 - (100 - k) * (1.4 - v.watched / 1.5))) : null, script: i === 0 && "turntable" }
+  }).sort((a, b) => b.views - a.views), usual = posts[3].views
+  return [app, { connected: false, account: "", at: "", error: "", videos: posts.map(v => ({ ...v, times: Math.round(v.views / usual * 10) / 10 })), days: views.map(d => [d.date, d[app]]) }]
+}))

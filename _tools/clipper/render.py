@@ -108,14 +108,13 @@ def track(p, events, fps, folder):
     return listing
 
 
-def video(clips, parts, sound, texts, fps, folder, out):
+def video(clips, parts, sound, texts, fps, folder, out, looks=look.platforms()):
     folder.mkdir(parents=True, exist_ok=True)
     names = [folder / f"{hashlib.sha1(repr((c, s['from'], s['frames'], s['crops'], s['moves'], fps)).encode()).hexdigest()[:16]}.mp4" for c, s in zip(clips, parts)]
     with ThreadPoolExecutor(3) as pool:
         list(pool.map(lambda job: job[2].exists() or part(job[0], job[1], fps, job[2]), zip(clips, parts, names)))
     (folder / "parts.txt").write_text("\n".join(["ffconcat version 1.0", *(f"file '{n.name}'" for n in names)]), "utf-8")
     media.ffmpeg("-f", "f32le", "-ar", media.RATE, "-ac", 2, "-i", "-", folder / "sound.wav", feed=sound.tobytes())
-    looks = look.platforms()
     asked = ["-f", "concat", "-safe", 0, "-i", folder / "parts.txt", "-i", folder / "sound.wav"]
     steps = [f"[0:v]settb=1/{fps},setpts=N,split={len(texts)}" + "".join(f"[v{i}]" for i in range(len(texts)))]
     outputs = []
