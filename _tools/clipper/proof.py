@@ -44,8 +44,8 @@ def covering(p, events, seen, fps):
     return [(True, f"{p['name']} text keeps clear of faces")]
 
 
-def missing(p, text):
-    font = look.font(p, "caption")
+def missing(p, text, kind="caption"):
+    font = look.font(p, kind)
     blank = bytes(font.getmask("\U0010ffff"))
     return "".join(sorted(c for c in set(text) if not c.isspace() and bytes(font.getmask(c)) == blank))
 

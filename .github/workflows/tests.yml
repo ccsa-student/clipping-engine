@@ -46,6 +46,8 @@ jobs:
         run: python _tools/links.py
       - name: Tests
         run: '"$own" -m pytest -q --durations=5'
+      - name: Tests for the studio's records
+        run: node --test tests/*.test.mjs
       - uses: actions/cache@v6
         if: matrix.python == '3.14'
         with:

@@ -3,7 +3,7 @@ import re
 
 import yaml
 
-TEXT = r"(?:start|end)(?!:[ \t]*[\d:.]+[ \t]*(?:#.*)?$)|title|text|says|layout|handle|mark|mark_at|closing|campaign|link|disclosure|watermark|watermark_at"
+TEXT = r"(?:start|end)(?!:[ \t]*[\d:.]+[ \t]*(?:#.*)?$)|title|text|says|layout|handle|mark|mark_at|closing|campaign|link|disclosure|watermark|watermark_at|font|background"
 LIST = "hashtags|mentions|platforms|sources|say|avoid|names|bleep|by_hand"
 
 

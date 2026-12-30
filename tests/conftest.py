@@ -5,7 +5,15 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "_tools"))
 
+import clip
 from clipper import media
+
+
+@pytest.fixture(scope="session", autouse=True)
+def nothing_of_mine(tmp_path_factory):
+    home = tmp_path_factory.mktemp("mine")
+    clip.FONTS, clip.STYLE = home / "fonts", home / "style.yaml"
+    clip.FONTS.mkdir()
 
 
 @pytest.fixture(scope="session")

@@ -5,6 +5,7 @@ One job: turn the picks and frames into finished videos.
 ## Inputs
 - Working (this run): `../../runs/{run}/02_pick/picks.yaml`
 - Working (this run): `../../runs/{run}/03_frame/frames.yaml`
+- Working (only if you want another look): `../../runs/{run}/style.yaml`, with `font`, `background` and `titles`. Fonts live in the `fonts` folder of `.clipping-engine`, in your user folder
 - Reference (every run): `../../_shared/platforms/tiktok.md`
 - Reference (every run): `../../_shared/platforms/reels.md`
 - Reference (every run): `../../_shared/platforms/shorts.md`

@@ -1,6 +1,6 @@
 # Clipping Engine
 
-Drag video clips in, get vertical videos for TikTok, Instagram Reels and YouTube Shorts out. It finds the best moments, cuts the dead air, fits the picture to a phone and writes captions in each app's own default style. Everything happens on your computer: no account, nothing uploaded, nothing posted for you.
+Drag video clips in, get vertical videos for TikTok, Instagram Reels and YouTube Shorts out. It finds the best moments, cuts the dead air, fits the picture to a phone and writes captions in each app's own default style. The videos are made on your computer: no account needed, nothing uploaded, nothing posted for you.
 
 ![A wide original above, the vertical result below, in six layouts](_shared/layouts.svg)
 
@@ -15,6 +15,22 @@ The first time, it installs what it needs, speech model included: about 3 GB wit
 If a file name has `&` or `%` in it, drop its folder instead.
 
 On a Mac or Linux: `python3.14 setup/install.py` once, then `python3 _tools/clip.py my-clips --open`. Every change is tried on Windows, Linux and a Mac with a short spoken clip. On a Mac nobody has used it for real clips yet.
+
+## Studio
+
+`studio.cmd` opens the engine in your browser, with the rest of a creator's week around it. Drop recordings on **Clip**, change the moments it chose, and make them again.
+
+Only **Clip** does real work behind the screen. The other three are front ends: they start with sample data, they remember what you do in that browser, and nothing is sent anywhere.
+
+- **Plan** holds every video as one record, from Idea to Published, with its script, shot list and teleprompter. The list, calendar and board sit under each other on one page.
+- **Publish** holds every post the same way, each linked to its video. **Publish** on a finished clip adds a draft for each app.
+- **Payment** keeps the companies you work with, the people there, each deal's stage and next step, and what is late.
+
+[_meta/studio.md](_meta/studio.md) says what is connected and why the three are set up this way.
+
+### Your own font and caption colour
+
+On **Clip**, open **How captions look**. Add any `.ttf` or `.otf` file, pick a background on the colour wheel, and make the video again. The letters turn black or white, whichever reads better. **Keep for new videos** uses the same look from then on.
 
 ## What you get
 
@@ -50,7 +66,11 @@ Copy [_templates/brief.md](_templates/brief.md) next to your clips and fill it i
 
 ## With an AI agent
 
-The program hears loudness and wording. It does not understand a joke, and in talk it often picks a question without its answer. Open this folder in Claude Code, or any agent that reads `AGENTS.md`, and say "make a reel from these clips". It reads everything that was said, chooses the moments itself, keeps a list of what it left out and why, writes titles, and stops after each step so you can look.
+The program hears loudness and wording. It does not understand a joke, and in talk it often picks a question without its answer. An agent does better, and there are two ways to use one.
+
+**From any chat, through MCP.** On **Clip**, press **Connect an AI agent** and copy the command for Claude, ChatGPT, Gemini or another agent. It can then make videos, change the moments and restyle captions. It cannot post. ChatGPT in the browser needs OpenAI's tunnel on a Business, Enterprise or Edu plan.
+
+**Inside this folder.** Open this folder in Claude Code, or any agent that reads `AGENTS.md`, and say "make a reel from these clips". It reads everything that was said, chooses the moments itself, keeps a list of what it left out and why, writes titles, and stops after each step so you can look.
 
 ## No NVIDIA card?
 
