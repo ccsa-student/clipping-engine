@@ -1,14 +1,14 @@
-import { button, clock, day, field, h, head, keep, notice, put, sampleNote, select, state } from "./kit.js"
+import { button, clock, day, examples, field, h, head, keep, mine, notice, put, select, state, tabs } from "./kit.js"
 import { FLOW, KINDS, follow, note, same, stuck } from "./records.js"
-import { back, bar, board, calendar, found, history, look, moveTo, named, pickDay, pill, shelf, stages, table, when } from "./views.js"
+import { back, bar, board, calendar, found, history, look, moveTo, pickDay, pill, shelf, stages, table, way, when } from "./views.js"
 import { newPosts } from "./publish.js"
 
-const PACE = 2.6
+const PACE = 2.6, WAYS = ["List", "Calendar", "Board"]
 const long = text => (text.match(/\S+/g)?.length ?? 0) / PACE
 const empty = () => ({ say: "", show: "", done: false })
 const shots = video => video.rows.filter(r => r.show.trim())
 const left = video => shots(video).filter(r => !r.done).length
-const series = () => [...new Set(state.videos.map(v => v.series).filter(Boolean))].sort()
+const series = () => [...new Set(mine("videos").map(v => v.series).filter(Boolean))].sort()
 const sponsors = video => state.deals.filter(d => d.video === video.id && d.status !== "Lost")
 const href = video => `#/plan/${video.id}`
 const upNext = video => [follow("video", video), stuck(video) > 0 && h("span", { className: "tag warn" }, `Not moved for ${stuck(video)} days`)]
@@ -20,7 +20,7 @@ export default function plan(page, id) {
 }
 
 function library(page) {
-  const view = look("plan"), body = h("section", {}), add = h("input", { placeholder: "New idea", ariaLabel: "New idea" })
+  const view = look("plan"), body = h("section", {}), add = h("input", { placeholder: "New idea", ariaLabel: "New idea" }), note = h("span", {})
   const redate = (video, date) => { note(video); video.date = date; keep(); draw(); notice(date ? `Moved to ${day(date)}` : "Date removed") }
   const columns = [
     { name: "Video", by: v => v.title.toLowerCase(), cell: v => [h("b", {}, v.title), h("small", {}, v.series || "No series")] },
@@ -32,14 +32,18 @@ function library(page) {
     { name: "Edited", by: v => v.edited, cell: v => day(v.edited) },
   ]
   function draw() {
-    const items = state.videos.filter(v => !!v.archived === (view.status === "Archived") && (!view.status || view.status === "Archived" || v.status === view.status) && (!view.series || v.series === view.series) && found(view, v.title, v.series, v.hook, ...v.rows?.map(r => r.say) ?? []))
-    put(body, named(view, "List", table(columns, items, view, draw, href)),
-      named(view, "Calendar", calendar(items, view, draw, v => v.title, redate, href)),
-      named(view, "Board", board(FLOW.video, items, v => [h("b", {}, v.title), h("small", {}, v.date ? `Goes out ${day(v.date)}` : v.series), upNext(v)[1]], (v, to) => moveTo("video", v, to, draw), href)))
+    const items = mine("videos").filter(v => !!v.archived === (view.status === "Archived") && (!view.status || view.status === "Archived" || v.status === view.status) && (!view.series || v.series === view.series) && found(view, v.title, v.series, v.hook, ...v.rows?.map(r => r.say) ?? []))
+    const show = {
+      List: () => table(columns, items, view, draw, href),
+      Calendar: () => calendar(items, view, draw, v => v.title, redate, href),
+      Board: () => board(FLOW.video, items, v => [h("b", {}, v.title), h("small", {}, v.date ? `Goes out ${day(v.date)}` : v.series), upNext(v)[1]], (v, to) => moveTo("video", v, to, draw), href),
+    }
+    put(body, show[way(view, WAYS)]())
+    note.replaceChildren(examples("videos") || "")
   }
   const capture = h("form", { className: "capture", onsubmit: e => { e.preventDefault(); const title = add.value.trim(), id = Date.now().toString(36); if (!title) return add.focus(); add.value = ""
     state.videos.unshift({ id, title, status: "Idea", series: view.series ?? "", date: "", asks: 0, hours: 0, why: [], titles: [title], hook: "", thumb: title.split(" ")[0].slice(0, 9), edited: Date.now(), moved: Date.now() }); keep(); draw(); notice("Idea added", ["Open it", () => location.hash = `#/plan/${id}`]) } }, add, h("button", { className: "main" }, "Add"))
-  put(page, head("Plan", ["Every video, from first idea to published.", sampleNote()], capture), bar(view, draw, [["status", "Any status", [...FLOW.video, "Archived"].map(s => [s, s])], ["series", "Any series", series().map(s => [s, s])]], "videos"), body)
+  put(page, head("Plan", ["Every video, from first idea to published.", note], capture), bar(view, draw, [["status", "Any status", [...FLOW.video, "Archived"].map(s => [s, s])], ["series", "Any series", series().map(s => [s, s])]], "videos", WAYS), body)
   draw()
 }
 
@@ -51,7 +55,7 @@ function record(page, video) {
   function draw(focus) {
     const writing = tab === "Script"
     put(main, h("input", { className: "title", value: video.title, ariaLabel: "Title", onchange: e => change(() => video.title = e.target.value.trim() || video.title) }),
-      h("div", { className: "between" }, h("div", { className: "tabs" }, ["Idea", "Script"].map(t => button(t, () => { tab = t; draw() }, { ariaPressed: String(t === tab) }))), writing && video.rows && button("Read it out", () => video.rows.some(r => r.say.trim()) ? read(video) : notice("Write something to say first"))),
+      h("div", { className: "between" }, tabs([["Idea", "Idea"], ["Script", "Script"]], tab, t => { tab = t; draw() }, "Show"), writing && video.rows && button("Read it out", () => video.rows.some(r => r.say.trim()) ? read(video) : notice("Write something to say first"))),
       !writing ? angles(video) : video.rows ? script(video) : h("div", {}, h("p", { className: "soft" }, "No script yet. Start one, and the shot list and running time build themselves."), button("Write the script", () => change(() => video.rows = [{ ...empty(), say: video.hook, show: "The first thing people see" }, empty()]), { className: "main" })))
     facts()
     fit()

@@ -1,6 +1,6 @@
-import { button, day, field, h, head, keep, money, notice, put, s, sampleNote, select, sheet, state } from "./kit.js"
+import { button, day, examples, field, h, head, keep, mine, money, notice, put, s, select, sheet, state } from "./kit.js"
 import { FLOW, LOST, iso, likely, open, same, worries } from "./records.js"
-import { back, bar, board, found, look, moveTo, named, pickDay, pill, stages, table, when } from "./views.js"
+import { back, bar, board, found, look, moveTo, named, pickDay, pill, stages, table, way, when } from "./views.js"
 import { plot, scale } from "./chart.js"
 
 const KINDS = [["sponsors", "Sponsors", "#0b7fab"], ["ads", "Ads", "#c2410c"], ["campaigns", "Clip campaigns", "#7a3fbf"]]
@@ -8,6 +8,7 @@ const SOURCES = ["They wrote first", "You wrote first", "Sponsored you before", 
 const earned = c => { const v = c.views / 1000 * c.rate; return v < c.least ? 0 : Math.min(v, c.most) }
 const days = d => Math.ceil((new Date(d) - Date.now()) / 864e5)
 const sum = deals => deals.reduce((a, d) => a + Number(d.fee), 0)
+const WAYS = ["List", "Board"], given = () => h("span", { className: "sample" }, "Example numbers, not connected yet")
 const today = () => iso(Date.now())
 const href = deal => `#/payment/${deal.id}`
 const firm = name => `#/payment/company=${encodeURIComponent(name)}`
@@ -23,18 +24,19 @@ export default function payment(page, id) {
 }
 
 function home(page) {
-  const view = look("payment"), top = h("section", { className: "owed" }), list = h("div", { className: "stack" }), firms = h("div", {}), clips = h("section", { className: "panel" }), chart = h("div", { className: "plot" })
+  const view = look("payment"), top = h("section", { className: "owed" }), list = h("div", { className: "stack" }), firms = h("div", {}), clips = h("section", { className: "panel" }), chart = h("div", { className: "plot" }), note = h("span", {})
 
   function draw() {
+    note.replaceChildren(examples("deals") || "")
     summary()
     deals()
     companies()
   }
 
   function summary() {
-    const going = state.deals.filter(open), late = going.filter(d => d.status === "Invoiced" && d.payBy && d.payBy < today())
+    const going = mine("deals").filter(open), late = going.filter(d => d.status === "Invoiced" && d.payBy && d.payBy < today())
     const todo = going.filter(d => late.includes(d) || !d.step || d.step.date <= today()).sort((a, b) => late.includes(b) - late.includes(a) || (a.step?.date ?? "9").localeCompare(b.step?.date ?? "9"))
-    put(top, h("p", {}, late.length ? h("b", {}, `${money(sum(late))} is late. `) : h("b", { className: "fine" }, "Nobody is late with a payment. "), `${money(sum(going))} is still open, and about ${money(likely(state.deals))} of it is likely to come in.`),
+    put(top, h("p", {}, late.length ? h("b", {}, `${money(sum(late))} is late. `) : h("b", { className: "fine" }, "Nobody is late with a payment. "), `${money(sum(going))} is still open, and about ${money(likely(mine("deals")))} of it is likely to come in.`),
       todo.length > 0 && h("div", { className: "todo" }, h("h3", {}, "To do today"), todo.map(d => h("div", {}, h("a", { href: href(d) }, h("b", {}, d.company), h("span", {}, d.step?.text ?? "Decide what happens next")), flag(d), late.includes(d) ? button("Write a reminder", () => remind(d, draw)) : button(d.step ? "Done" : "Plan it", () => step(d, draw))))))
   }
 
@@ -47,12 +49,12 @@ function home(page) {
       { name: "Work due", by: d => d.due || "9999", cell: d => when(d.due) },
       { name: "Last contact", by: d => lastTalk(d.log), cell: d => lastTalk(d.log) ? day(lastTalk(d.log)) : "" },
     ]
-    const items = state.deals.filter(d => (!view.status || (view.status === "Needs attention" ? worries(d).length : d.status === view.status)) && found(view, d.company, d.what, d.person, ...d.log.map(l => l.text)))
-    put(list, table(columns, items, view, deals, href), board(FLOW.deal, items, d => [h("b", {}, d.company), h("small", {}, [d.fee && money(d.fee), d.what].filter(Boolean).join(", ")), flag(d)], (d, to) => move(d, to, draw), href))
+    const items = mine("deals").filter(d => (!view.status || (view.status === "Needs attention" ? worries(d).length : d.status === view.status)) && found(view, d.company, d.what, d.person, ...d.log.map(l => l.text)))
+    put(list, way(view, WAYS) === "List" ? table(columns, items, view, deals, href) : board(FLOW.deal, items, d => [h("b", {}, d.company), h("small", {}, [d.fee && money(d.fee), d.what].filter(Boolean).join(", ")), flag(d)], (d, to) => move(d, to, draw), href))
   }
 
   function companies() {
-    const rows = state.companies.filter(c => found(view, c.name, ...c.people.flatMap(p => [p.name, p.email])))
+    const rows = mine("companies").filter(c => found(view, c.name, ...c.people.flatMap(p => [p.name, p.email])))
     const order = look("companies"), columns = [
       { name: "Company", by: c => c.name.toLowerCase(), cell: c => h("b", {}, c.name) },
       { name: "Contact", cell: c => c.people[0] ? [c.people[0].name, h("small", {}, c.people[0].role)] : h("span", { className: "tag warn" }, "Nobody yet") },
@@ -65,7 +67,7 @@ function home(page) {
 
   const change = act => { act(); keep(); campaigns() }
   function campaigns() {
-    put(clips, h("h3", {}, "Clip campaigns"), h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ["Clip", "For", "Per 1,000", "Views", "Earned", ""].map(t => h("th", { className: ["Per 1,000", "Earned"].includes(t) ? "num" : "" }, t)))), h("tbody", {}, state.campaigns.map(c => { const got = earned(c); return h("tr", {}, h("td", {}, c.clip), h("td", {}, c.who), h("td", { className: "num" }, `£${c.rate.toFixed(2)}`),
+    put(clips, h("div", { className: "between" }, h("h3", {}, "Clip campaigns"), given()), h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ["Clip", "For", "Per 1,000", "Views", "Earned", ""].map(t => h("th", { className: ["Per 1,000", "Earned"].includes(t) ? "num" : "" }, t)))), h("tbody", {}, state.campaigns.map(c => { const got = earned(c); return h("tr", {}, h("td", {}, c.clip), h("td", {}, c.who), h("td", { className: "num" }, `£${c.rate.toFixed(2)}`),
       h("td", {}, h("input", { type: "number", min: 0, value: c.views, ariaLabel: `Views of ${c.clip}`, onchange: e => change(() => c.views = Math.max(0, Number(e.target.value))) })), h("td", { className: "num" }, money(got), h("small", {}, got === c.most ? "The most it pays" : got ? `of ${money(c.most)}` : `${Math.ceil(c.least / c.rate * 1000 - c.views).toLocaleString("en-GB")} views to go`)),
       h("td", {}, h("label", { className: "nowrap" }, h("input", { type: "checkbox", checked: c.sent, onchange: () => change(() => c.sent = !c.sent) }), " Handed in"), !c.sent && h("div", { className: "tag bad" }, days(c.until) > 0 ? `${days(c.until)} ${days(c.until) === 1 ? "day" : "days"} left` : "Too late")))}) ))))
   }
@@ -76,9 +78,9 @@ function home(page) {
       inner: (at, up) => all.map((m, i) => { let base = 0; return KINDS.map(([k, , c]) => { const from = base; base += m[k]; const y = up(base), tall = up(from) - y - (from ? 2 : 0); return tall > 0 && s("rect", { x: at(i) - 14, y, width: 28, height: tall, fill: c, rx: base === sums[i] ? 3 : 0 }) }) }) })
   }
 
-  put(page, head("Payment", ["Who you work with, what comes next, and what they owe you.", sampleNote()], button("Add a deal", () => add(), { className: "main" })), top,
-    bar(view, draw, [["status", "Any status", ["Needs attention", ...FLOW.deal, "Lost"].map(s => [s, s])]], "deals and companies"),
-    named(view, "Deals", list), named(view, "Companies", firms), named(view, "Money", h("div", { className: "paid" }, h("div", { className: "stack" }, h("section", { className: "panel" }, h("h3", {}, "Money in"), h("div", { className: "legend" }, KINDS.map(([, name, c]) => h("span", {}, h("i", { style: { background: c } }), name))), chart), clips), rate())))
+  put(page, head("Payment", ["Who you work with, what comes next, and what they owe you.", note], button("Add a deal", () => add(), { className: "main" })), top,
+    bar(view, draw, [["status", "Any status", ["Needs attention", ...FLOW.deal, "Lost"].map(s => [s, s])]], "deals and companies", WAYS),
+    named(view, "Deals", list), named(view, "Companies", firms), named(view, "Money", h("div", { className: "paid" }, h("div", { className: "stack" }, h("section", { className: "panel" }, h("div", { className: "between" }, h("h3", {}, "Money in"), given()), h("div", { className: "legend" }, KINDS.map(([, name, c]) => h("span", {}, h("i", { style: { background: c } }), name))), chart), clips), rate())))
   draw()
   campaigns()
   income()
@@ -117,7 +119,7 @@ function record(page, deal) {
     put(side, stages("deal", deal, draw, deal.status === "Lost" ? ["Lost"] : []), line("What you make for them", "what"), line("Fee in pounds", "fee", { type: "number", min: 0 }),
       field("Who you talk to", select([["", "Nobody yet"], ...people.map(p => [p.name, p.name]), ["+", "Add someone"]], deal.person, v => v === "+" ? person(deal.company, p => change(() => deal.person = p.name), draw) : change(() => deal.person = v))),
       date("Work due", "due"), date("They pay by", "payBy"),
-      field("Video", select([["", "None"], ...state.videos.filter(v => !v.archived || v === video).map(v => [v.id, v.title])], deal.video, v => change(() => deal.video = v))), video && h("div", { className: "links" }, h("a", { href: `#/plan/${video.id}` }, "Open the video", h("span", {}, video.status))),
+      field("Video", select([["", "None"], ...[...new Set([...mine("videos").filter(v => !v.archived), video])].filter(Boolean).map(v => [v.id, v.title])], deal.video, v => change(() => deal.video = v))), video && h("div", { className: "links" }, h("a", { href: `#/plan/${video.id}` }, "Open the video", h("span", {}, video.status))),
       h("details", { className: "fold", open: more, ontoggle: e => more = e.target.open }, h("summary", {}, "Contract and more"), h("div", { className: "stack", style: { gap: "16px", "margin-top": "14px" } }, date("They can use it until", "rights"),
         field("Watch out for in the contract", h("textarea", { rows: 2, value: deal.flags.join("\n"), onchange: e => change(() => deal.flags = e.target.value.split("\n").map(l => l.trim()).filter(Boolean)) })),
         field("How it started", select([["", "Not noted"], ...SOURCES], deal.source, v => change(() => deal.source = v))))),
@@ -184,7 +186,7 @@ function remind(deal, done) {
 
 function add(name = "") {
   const who = h("input", { required: true, value: name, list: "companies" }), what = h("input", {}), fee = h("input", { type: "number", min: 0 }), next = h("input", { required: true, placeholder: "Reply to their email" }), date = h("input", { type: "date", required: true, value: iso(Date.now() + 2 * 864e5) }), source = h("select", {}, SOURCES.map(o => h("option", {}, o)))
-  form("Add a deal", "Add deal", [field("Company", who), h("datalist", { id: "companies" }, state.companies.map(c => h("option", { value: c.name }))), field("What you make for them, if you know", what), field("Fee in pounds, if you know", fee), field("How it started", source), h("div", { className: "pair" }, field("What happens next", next), field("When", date))], () => {
+  form("Add a deal", "Add deal", [field("Company", who), h("datalist", { id: "companies" }, mine("companies").map(c => h("option", { value: c.name }))), field("What you make for them, if you know", what), field("Fee in pounds, if you know", fee), field("How it started", source), h("div", { className: "pair" }, field("What happens next", next), field("When", date))], () => {
     const id = Date.now().toString(36), firmName = same(state.companies.map(c => c.name), who.value)
     if (!company(firmName)) state.companies.push({ name: firmName, people: [] })
     state.deals.push({ id, company: firmName, person: company(firmName).people[0]?.name ?? "", source: source.value, what: what.value.trim(), video: "", fee: Number(fee.value), status: "New", due: "", payBy: "", rights: "", moved: Date.now(), step: { text: next.value.trim(), date: date.value }, flags: [], log: [] })

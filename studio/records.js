@@ -46,7 +46,7 @@ export const stuck = (video, now = Date.now()) => {
   return ["Idea", "Published"].includes(video.status) || days < 21 ? 0 : days
 }
 
-const KEPT = ["versions", "sent", "edited", "moved", "status", "archived", "run", "moment", "clip"]
+const KEPT = ["versions", "sent", "edited", "moved", "status", "archived", "run", "moment", "clip", "example"]
 const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const copyOf = item => structuredClone(Object.fromEntries(Object.entries(item).filter(([k]) => !KEPT.includes(k))))
 export const changed = (was, item) => [...new Set([...Object.keys(was), ...Object.keys(copyOf(item))])].filter(k => !KEPT.includes(k) && !alike(was[k], item[k]))
@@ -77,10 +77,21 @@ export const shownIn = (post, run) => run?.videos.find(v => {
 
 const LISTS = ["videos", "posts", "deals", "companies", "campaigns"]
 const keyOf = item => item.id ?? item.name
-export const records = state => LISTS.map(list => state[list])
+export const records = state => [...LISTS, "name"].map(part => state[part])
 
 const fields = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])]
 const untouched = (item, was) => !!was && fields(item, was).every(k => alike(item[k], was[k]))
+
+const still = value => JSON.stringify(value, (_, v) => typeof v === "number" && v > 1e12 || /^\d{4}-\d\d-\d\d$/.test(v) ? 0 : v)
+const asGiven = (item, was) => fields(item, was).every(k => k === "example" || still(item[k]) === still(was[k]))
+export const marked = sample => ({ ...sample, ...Object.fromEntries(LISTS.map(list => [list, sample[list].map(x => ({ ...x, example: true }))])) })
+export const shown = list => list.some(x => !x.example) ? list.filter(x => x.example !== true) : list
+export function settle(state, was) {
+  for (const list of LISTS) {
+    const before = new Map((was[list] ?? []).map(x => [keyOf(x), x]))
+    for (const x of state[list]) if (x.example === true && !untouched(x, before.get(keyOf(x)))) x.example = "edited"
+  }
+}
 
 function blend(mine, was, theirs) {
   for (const k of fields(mine, theirs)) if (alike(mine[k], was[k])) k in theirs ? mine[k] = theirs[k] : delete mine[k]
@@ -97,6 +108,7 @@ export function merge(mine, was, theirs) {
     }
     ;(mine[list] ??= []).splice(0, Infinity, ...all)
   }
+  if (alike(mine.name, was.name)) mine.name = theirs.name
   return mine
 }
 
@@ -119,5 +131,6 @@ export function carry(state, sample, now = Date.now()) {
       return { person: "", source: "", step: null, log: [], moved: now, ...known(sample.deals, d.id), ...d, company: who, status, payBy: ["Invoiced", "Paid"].includes(status) ? d.due : "" }
     })
   }
+  for (const list of LISTS) if (kept[list]) kept[list] = kept[list].map(x => { const given = !x.example && sample[list]?.find(s => keyOf(s) === keyOf(x)); return given ? { ...x, example: asGiven(x, given) || "edited" } : x })
   return kept
 }

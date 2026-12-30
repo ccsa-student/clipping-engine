@@ -8,5 +8,3 @@ export function toHsl(hex) {
   const hue = !by ? 0 : high === r ? (g - b) / by + 6 : high === g ? (b - r) / by + 2 : (r - g) / by + 4
   return [hue * 60 % 360, by ? by / (1 - Math.abs(2 * l - 1)) * 100 : 0, l * 100]
 }
-
-export const readable = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0) > 0.179 ? "#000000" : "#ffffff"

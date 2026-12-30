@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { carry, changed, follow, iso, likely, merge, missing, next, note, problems, restore, same, shownIn, stuck, worries } from "../studio/records.js"
+import { carry, changed, follow, iso, likely, marked, merge, missing, next, note, problems, restore, same, settle, shown, shownIn, stuck, worries } from "../studio/records.js"
 
 const today = "2026-12-30", at = Date.parse("2026-12-30T12:00")
 const video = more => ({ title: "Amp", status: "Idea", hook: "", thumb: "", date: "", ...more })
@@ -144,4 +144,39 @@ test("bringing back a version leaves the draft on its own video", () => {
   assert.deepEqual(changed(p.versions[0].was, p), ["text"])
   restore(p, p.versions[0], at)
   assert.deepEqual([p.text, p.run, p.moment, "clip" in p], ["Old", "talk", "a.mp4 13", false])
+})
+
+const examples = marked(records({ videos: [{ id: "amp", title: "Amp", date: "2026-12-30", edited: at }, { id: "kit", title: "Kit", date: "", edited: at }] }))
+test("examples are shown until there is something of your own", () => {
+  assert.deepEqual(titles({ videos: shown(examples.videos) }), ["Amp", "Kit"])
+  assert.deepEqual(titles({ videos: shown([{ id: "x", title: "Mine" }, ...examples.videos]) }), ["Mine"])
+  assert.deepEqual(shown([]), [])
+})
+test("an example you changed stays, and does not send the others away", () => {
+  const now = structuredClone(examples)
+  now.videos[0].title = "My amp"
+  settle(now, examples)
+  assert.deepEqual(titles({ videos: shown(now.videos) }), ["My amp", "Kit"])
+  assert.deepEqual(titles({ videos: shown([{ id: "x", title: "Mine" }, ...now.videos]) }), ["Mine", "My amp"])
+})
+test("a renamed example company is a changed one", () => {
+  const was = marked(records({ companies: [{ name: "Acme", people: [] }] })), now = structuredClone(was)
+  now.companies[0].name = "Acme Ltd"
+  settle(now, was)
+  assert.equal(now.companies[0].example, "edited")
+})
+test("examples stored before they were marked are found, whatever day they were stored", () => {
+  const plain = records({ videos: [{ id: "amp", title: "Amp", date: "2026-11-02", edited: at - 9e9 }, { id: "kit", title: "My kit", date: "", edited: at }, { id: "x", title: "Mine" }] })
+  assert.deepEqual(carry(plain, examples).videos.map(v => v.example), [true, "edited", undefined])
+})
+test("being an example does not count as a change, and is not kept in versions", () => {
+  const v = structuredClone(examples.videos[0])
+  note(v, at + 36e5)
+  assert.equal("example" in v.versions[0].was, false)
+  assert.deepEqual(changed(v.versions[0].was, { ...v, example: "edited" }), [])
+})
+test("your name comes over from the window it was changed in", () => {
+  const was = records({ name: "Old" })
+  assert.equal(merge(records({ name: "Old" }), was, records({ name: "New" })).name, "New")
+  assert.equal(merge(records({ name: "Mine" }), was, records({ name: "Old" })).name, "Mine")
 })

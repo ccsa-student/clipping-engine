@@ -1,4 +1,4 @@
-import { button, day, field, h, keep, notice, select, sheet, state } from "./kit.js"
+import { button, day, field, h, keep, notice, select, sheet, state, tabs } from "./kit.js"
 import { FLOW, changed, iso, missing, next, restore } from "./records.js"
 
 const NAMES = { title: "Title", hook: "First sentence", thumb: "Thumbnail words", back: "Thumbnail", rows: "Script", series: "Series", date: "Date", hours: "Hours", text: "Text", summary: "Search summary", video: "Video" }
@@ -11,10 +11,15 @@ export const back = (to, label) => h("a", { className: "back", href: `#/${to}` }
 export const pickDay = (value, done, label) => h("input", { type: "date", value, ariaLabel: label, onchange: e => done(e.target.value) })
 export const found = (view, ...texts) => texts.join(" ").toLowerCase().includes(view.find.trim().toLowerCase())
 
-export function bar(view, draw, filters, word) {
+export function bar(view, draw, filters, word, ways) {
   const set = (key, value) => { view[key] = value; keep(); draw() }
   return h("div", { className: "bar" }, h("input", { type: "search", value: view.find, placeholder: `Search ${word}`, ariaLabel: `Search ${word}`, oninput: e => set("find", e.target.value) }),
-    filters.map(([key, all, options]) => select([["", all], ...options], view[key] ?? "", v => set(key, v), { ariaLabel: all })))
+    filters.map(([key, all, options]) => select([["", all], ...options], view[key] ?? "", v => set(key, v), { ariaLabel: all })), ways && switcher(view, draw, ways))
+}
+export const way = (view, ways) => ways.includes(view.way) ? view.way : ways[0]
+function switcher(view, draw, ways) {
+  const box = h("div", { className: "ways" }, tabs(ways.map(w => [w, w]), way(view, ways), w => { view.way = w; keep(); box.replaceWith(switcher(view, draw, ways)); draw() }, "Show as"))
+  return box
 }
 
 export const named = (view, name, content) => h("details", { className: "view", open: !view.shut?.[name], ontoggle: e => { (view.shut ??= {})[name] = !e.target.open; keep() } }, h("summary", {}, h("h2", {}, name)), content)
