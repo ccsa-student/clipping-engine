@@ -63,6 +63,14 @@ def test_an_agent_sets_the_caption_style(use):
     assert "not a colour" in use("style_captions", name="talk", background="yellow")
 
 
+def test_an_agent_is_told_which_run_is_damaged(use, tmp_path):
+    damaged = tmp_path / "runs" / "damaged"
+    clip.write(damaged / "run.yaml", {"shape": "reel", "clips": ["a.mp4"]})
+    clip.write(damaged / "02_pick" / "picks.yaml", ["one"])
+    told = {r["name"]: r for r in use("list_videos")["result"]}
+    assert "broken" not in told["talk"] and "folder" in told["damaged"]["broken"]
+
+
 def test_tools_that_only_read_say_so():
     async def go():
         async with Client(agent.server) as client:

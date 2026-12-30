@@ -1,5 +1,6 @@
 import http.client
 import json
+import os
 import sys
 import threading
 import time
@@ -135,3 +136,64 @@ def test_a_file_that_is_no_font_is_not_kept(ask, name, said):
 def test_a_style_that_cannot_be_used_changes_nothing(ask, tmp_path):
     status, told = ask("POST", "/api/runs/talk/picks", PICKS | {"style": {"font": "Gone.ttf"}})
     assert status == 400 and "Gone.ttf" in told["error"] and not (tmp_path / "runs" / "talk" / "style.yaml").exists()
+
+
+@pytest.mark.parametrize("file, holds, told", [("02_pick/picks.yaml", "picks:\n- clip: a.mp4\n   start: 1\n", "picks.yaml"), ("run.yaml", "shape: reel\n", "clips"), ("02_pick/picks.yaml", "- one", "folder"),
+                                               ("05_post/review.html", "const run = {", "folder")])
+def test_one_damaged_run_does_not_hide_the_others(ask, tmp_path, file, holds, told):
+    damaged = tmp_path / "runs" / "damaged"
+    clip.write(damaged / "run.yaml", {"shape": "reel", "clips": ["a.mp4"]})
+    (damaged / file).parent.mkdir(exist_ok=True)
+    (damaged / file).write_text(holds, "utf-8")
+    status, runs = ask("GET", "/api/runs")
+    named = {r["name"]: r for r in runs}
+    assert status == 200 and named["talk"]["broken"] == "" and named["talk"]["videos"]
+    assert told in named["damaged"]["broken"] and named["damaged"].keys() == named["talk"].keys()
+
+
+def test_something_unexpected_is_said_and_not_a_dead_line(ask, monkeypatch):
+    def fails():
+        raise SystemExit("the disk is gone")
+    monkeypatch.setattr(studio, "runs", fails)
+    status, told = ask("GET", "/api/runs")
+    assert status == 500 and "the disk is gone" in told["error"]
+
+
+def test_moments_changed_somewhere_else_are_not_written_over(ask, tmp_path):
+    seen = ask("GET", "/api/runs")[1][0]["stamp"]
+    agent = {"picks": PICKS["runners_up"], "runners_up": []}
+    assert ask("POST", "/api/runs/talk/picks", agent)[0] == 200
+    finished(ask)
+    status, told = ask("POST", "/api/runs/talk/picks", PICKS | {"stamp": seen})
+    assert status == 409 and "somewhere else" in told["error"]
+    assert clip.read(tmp_path / "runs" / "talk" / "02_pick" / "picks.yaml", typed=True)["picks"][0]["says"] == "two"
+    assert ask("POST", "/api/runs/talk/picks", PICKS | {"stamp": ask("GET", "/api/runs")[1][0]["stamp"]})[0] == 200
+
+
+def test_a_change_from_anywhere_is_noticed(ask, tmp_path):
+    before = ask("GET", "/api/now")[1]
+    assert before["running"] is False and ask("GET", "/api/now")[1]["changed"] == before["changed"]
+    seen = {before["changed"]}
+    for touch in (lambda: clip.write(tmp_path / "runs" / "talk" / "02_pick" / "picks.yaml", PICKS | {"runners_up": []}),
+                  lambda: clip.write(tmp_path / "runs" / "new" / "run.yaml", {"shape": "reel", "clips": ["b.mp4"]}),
+                  lambda: later(tmp_path / "runs" / "talk" / "04_render" / "reel" / "tiktok.mp4")):
+        touch()
+        now = ask("GET", "/api/now")[1]["changed"]
+        assert now not in seen
+        seen.add(now)
+
+
+def later(file):
+    os.utime(file, ns=(file.stat().st_atime_ns, file.stat().st_mtime_ns + 10 ** 10))
+
+
+def test_a_video_says_which_moment_it_shows_and_whether_it_is_whole(ask, tmp_path):
+    talk = tmp_path / "runs" / "talk"
+    page = {"videos": [{"name": f"clip-{i}", "picks": [{"clip": "a.mp4", "says_for": [start, 9]}]} for i, start in ((1, 4.5), (2, 1), (3, 7))], "by_hand": []}
+    for name in ("clip-1", "clip-2"):
+        (talk / "04_render" / name).mkdir()
+        (talk / "04_render" / name / "tiktok.mp4").write_bytes(b"x")
+    (talk / "05_post" / "review.html").write_text(f"const run = {json.dumps(page)}\n", "utf-8")
+    later(talk / "04_render" / "clip-2" / "tiktok.mp4")
+    shown = ask("GET", "/api/runs")[1][0]["videos"]
+    assert [(v["moment"], v["whole"]) for v in shown] == [("a.mp4 4.5", True), ("a.mp4 1", False), ("a.mp4 7", False)]

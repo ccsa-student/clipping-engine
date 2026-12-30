@@ -1,3 +1,4 @@
+import hashlib
 import json
 import mimetypes
 import os
@@ -19,12 +20,14 @@ ROOT, RUNS = clip.ROOT, clip.RUNS
 UPLOADS = clip.HOME / "uploads"
 ENGINE = [sys.executable, str(ROOT / "_tools" / "clip.py")]
 PORT = 8790
+CHOICES = "02_pick/picks.yaml", "style.yaml"
+WATCHED = "run.yaml", *CHOICES, "05_post/check.md", "05_post/review.html"
 TYPES = {".js": "text/javascript", ".webm": "video/webm", ".mkv": "video/x-matroska", ".mov": "video/mp4", ".srt": "text/plain; charset=utf-8"}
 
 
 class Job:
     def __init__(self):
-        self.lock, self.process, self.reader, self.run, self.lines, self.stopped = threading.Lock(), None, None, "", [], False
+        self.lock, self.saving, self.process, self.reader, self.run, self.lines, self.stopped = threading.Lock(), threading.Lock(), None, None, "", [], False
 
     def start(self, asked, run=""):
         with self.lock:
@@ -73,18 +76,55 @@ def inside(folder, *parts):
     return path
 
 
+def whole(run, name):
+    made = [f.stat().st_mtime_ns for f in (run / "04_render" / name).glob("*.mp4")]
+    return bool(made) and max(made) <= (run / "05_post" / "review.html").stat().st_mtime_ns
+
+
+def stamp(run):
+    return hashlib.sha1(repr([(run / f).read_bytes() if (run / f).exists() else b"" for f in CHOICES]).encode()).hexdigest()
+
+
+def blank(run):
+    return {"name": run.name, "shape": "", "clips": [], "videos": [], "by_hand": [], "check": "", "made": run.stat().st_ctime, "picks": [], "runners_up": [],
+            "layouts": clip.frame.LAYOUTS, "style": {"font": "", "background": "", "titles": False}, "stamp": "", "broken": ""}
+
+
 def told(run):
     picks, page, check = run / "02_pick" / "picks.yaml", run / "05_post" / "review.html", run / "05_post" / "check.md"
     about, found = clip.read(run / "run.yaml"), re.search(r"^const run = (.*)$", page.read_text("utf-8"), re.M) if page.exists() else None
     shown = json.loads(found[1]) if found else {"videos": [], "by_hand": []}
     moments = clip.read(picks, typed=True) if picks.exists() else {}
-    return {"name": run.name, "shape": about["shape"], "clips": [Path(c).name for c in about["clips"]], "videos": shown["videos"], "by_hand": shown["by_hand"],
-            "check": check.read_text("utf-8").splitlines()[0] if check.exists() else "", "made": run.stat().st_ctime,
-            "picks": moments.get("picks") or [], "runners_up": moments.get("runners_up") or [], "layouts": clip.frame.LAYOUTS, "style": clip.style(run)}
+    videos = [v | {"moment": clip.moment(v["name"], v.get("picks")), "whole": whole(run, v["name"])} for v in shown["videos"]]
+    return blank(run) | {"shape": about["shape"], "clips": [Path(c).name for c in about["clips"]], "videos": videos, "by_hand": shown["by_hand"],
+                         "check": check.read_text("utf-8").splitlines()[0] if check.exists() else "",
+                         "picks": moments.get("picks") or [], "runners_up": moments.get("runners_up") or [], "style": clip.style(run), "stamp": stamp(run)}
+
+
+def readable(run):
+    try:
+        return told(run)
+    except SystemExit as no:
+        return blank(run) | {"broken": str(no)}
+    except Exception as no:
+        return blank(run) | {"broken": f"A file in its folder cannot be read. {type(no).__name__}: {no}"}
+
+
+def folders():
+    return [r for r in RUNS.iterdir() if (r / "run.yaml").exists()] if RUNS.exists() else []
 
 
 def runs():
-    return sorted((told(r) for r in RUNS.iterdir() if (r / "run.yaml").exists()), key=lambda r: -r["made"]) if RUNS.exists() else []
+    return sorted(map(readable, folders()), key=lambda r: -r["made"])
+
+
+def changed():
+    seen = []
+    for run in folders():
+        page = run / "05_post" / "review.html"
+        half = [f.name for f in (run / "04_render").glob("*") if page.exists() and not whole(run, f.name)]
+        seen.append((run.name, [(run / f).stat().st_mtime_ns if (run / f).exists() else 0 for f in WATCHED], half))
+    return hashlib.sha1(repr(sorted(seen)).encode()).hexdigest()
 
 
 def begin(asked):
@@ -97,18 +137,21 @@ def begin(asked):
 
 def change(name, asked):
     run = inside(RUNS, name)
-    if job.now()["running"]:
-        raise Refused(409, "Another job is still running. Wait for it, or stop it first.")
-    if style := asked.get("style"):
-        style = {"font": style.get("font", ""), "background": style.get("background", ""), "titles": bool(style.get("titles"))}
-        try:
-            clip.looks(style)
-        except SystemExit as no:
-            raise Refused(400, str(no).removeprefix("style.yaml: "))
-        for file in [run / "style.yaml"] + [clip.STYLE] * bool(asked.get("keep")):
-            clip.write(file, style, clip.STYLE_NOTE)
-    clip.write(run / "02_pick" / "picks.yaml", {k: asked[k] for k in ("picks", "runners_up")}, clip.PICKS_NOTE)
-    job.start([str(run)], name)
+    with job.saving:
+        if job.now()["running"]:
+            raise Refused(409, "Another job is still running. Wait for it, or stop it first.")
+        if asked.get("stamp") not in (None, stamp(run)):
+            raise Refused(409, "This video was changed somewhere else while you were editing it. Nothing was written over.")
+        if style := asked.get("style"):
+            style = {"font": style.get("font", ""), "background": style.get("background", ""), "titles": bool(style.get("titles"))}
+            try:
+                clip.looks(style)
+            except SystemExit as no:
+                raise Refused(400, str(no).removeprefix("style.yaml: "))
+            for file in [run / "style.yaml"] + [clip.STYLE] * bool(asked.get("keep")):
+                clip.write(file, style, clip.STYLE_NOTE)
+        clip.write(run / "02_pick" / "picks.yaml", {k: asked[k] for k in ("picks", "runners_up")}, clip.PICKS_NOTE)
+        job.start([str(run)], name)
 
 
 def fonts():
@@ -161,6 +204,9 @@ class Studio(BaseHTTPRequestHandler):
             self.answer({"error": no.args[1]}, no.args[0])
         except ConnectionError:
             self.close_connection = True
+        except (Exception, SystemExit) as no:
+            self.close_connection = True
+            self.answer({"error": f"The studio could not do that. {no or type(no).__name__}"}, 500)
 
     def do_GET(self):
         self.handle_one(self.read)
@@ -175,6 +221,8 @@ class Studio(BaseHTTPRequestHandler):
         match parts:
             case ["api", "runs"]:
                 self.answer(runs())
+            case ["api", "now"]:
+                self.answer(job.now() | {"changed": changed()})
             case ["api", "job"]:
                 self.answer(job.now())
             case ["api", "fonts"]:

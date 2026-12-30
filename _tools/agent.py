@@ -63,7 +63,7 @@ def found(name):
 def brief(run):
     made = clip.RUNS / run["name"] / "04_render"
     files = {v["name"]: {p["name"]: str(made / v["name"] / f"{p['file']}.mp4") for p in v["posts"]} for v in run["videos"]}
-    return {k: run[k] for k in ("name", "shape", "clips", "check", "style")} | {"files": files}
+    return {k: run[k] for k in ("name", "shape", "clips", "check", "style")} | {"files": files} | ({"broken": run["broken"]} if run["broken"] else {})
 
 
 @server.tool(annotations=CHANGES)

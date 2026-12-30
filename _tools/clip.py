@@ -361,12 +361,16 @@ def rendered(run):
     only(run / "05_post", names)
 
 
+def moment(name, picks):
+    return "all" if name == "reel" else f"{picks[0]['clip']} {picks[0]['says_for'][0]}"
+
+
 def entries(note, videos):
     kept, found = {p.get("moment"): p for p in read(note, typed=True) or []} if note.exists() else {}, []
     for name, picks in videos:
-        moment = "all" if name == "reel" else f"{picks[0]['clip']} {picks[0]['says_for'][0]}"
-        entry = {k: v for k, v in kept.pop(moment, {}).items() if v is not None}
-        found.append(post.BLANK | entry | {"video": name, "moment": moment})
+        shown = moment(name, picks)
+        entry = {k: v for k, v in kept.pop(shown, {}).items() if v is not None}
+        found.append(post.BLANK | entry | {"video": name, "moment": shown})
     return found + [p | {"video": "not used"} for p in kept.values() if p.get("text") or p.get("title")]
 
 
