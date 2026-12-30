@@ -5,6 +5,7 @@ One job: turn the picks and frames into finished videos.
 ## Inputs
 - Working (this run): `../../runs/{run}/02_pick/picks.yaml`
 - Working (this run): `../../runs/{run}/03_frame/frames.yaml`
+- Working (only if you want another look): `../../runs/{run}/style.yaml`, with `font`, `background` and `titles`. Fonts live in the `fonts` folder of `.clipping-engine`, in your user folder
 - Reference (every run): `../../_shared/platforms/tiktok.md`
 - Reference (every run): `../../_shared/platforms/reels.md`
 - Reference (every run): `../../_shared/platforms/shorts.md`
@@ -14,7 +15,7 @@ The program reads these. Open them yourself only when the words on screen look w
 Do NOT load: the transcripts, `_shared/picking.md`, `_shared/framing.md`.
 
 ## Process
-1. Run `python _tools/clip.py runs/{run} --until render`. A video whose picks, frames, brand and brief have not changed is left alone.
+1. Run `python _tools/clip.py runs/{run} --until render`. A version whose picks, frames, brand and brief have not changed is left alone, and one that only changed its number is moved.
 
 ## Outputs
 In `runs/{run}/04_render/{video}/`, where `{video}` is `reel`, or `clip-1`, `clip-2` and so on:

@@ -6,7 +6,7 @@ from fnmatch import fnmatch
 import numpy as np
 
 from .look import beside, split, wrap
-from .pick import pieces
+from .pick import pieces, struck
 from .watch import Word
 
 RATES = 24, 25, 30, 50, 60
@@ -24,6 +24,10 @@ def rate(picks, clips):
     return seconds.most_common(1)[0][0]
 
 
+def span(pick):
+    return pick["start"], pick["end"], pick.get("without") or []
+
+
 def closer(shot):
     x, y, w, h = shot["crops"][0]
     right, down = 0.5 * w * (1 - 1 / PUNCH), 0.4 * h * (1 - 1 / PUNCH)
@@ -34,7 +38,7 @@ def closer(shot):
 def timeline(picks, frames, clips, fps):
     parts, at = [], 0
     for i, (pick, shots) in enumerate(zip(picks, frames)):
-        for j, (start, end) in enumerate(pieces(clips[pick["clip"]], pick["start"], pick["end"])):
+        for j, (start, end) in enumerate(pieces(clips[pick["clip"]], *span(pick))):
             first = [s for s in shots if s["at"] <= start + 0.01][-1]
             later = [s for s in shots if start + 0.01 < s["at"] < end]
             marks = [0] + [round((s["at"] - start) * fps) for s in later] + [round((end - start) * fps)]
@@ -135,13 +139,13 @@ def clock(parts, pick, fps):
     return frame
 
 
-def heard(clip, start, end):
-    return [w for w in clip["words"] if w.start >= start - 0.01 and w.end <= end + 0.01]
+def heard(clip, start, end, without=()):
+    return [w for w in clip["words"] if w.start >= start - 0.01 and w.end <= end + 0.01 and not struck((w.start + w.end) / 2, without)]
 
 
 def spoken(pick, clips):
     nobody = [Word("", pick["start"], pick["end"], 1)] * bool(pick["says"])
-    return heard(clips[pick["clip"]], pick["start"], pick["end"]) or nobody
+    return heard(clips[pick["clip"]], *span(pick)) or nobody
 
 
 def rude(pick, clips, banned):
@@ -150,14 +154,20 @@ def rude(pick, clips, banned):
     return [(round(start - BLEEP, 2), round(end + BLEEP, 2)) for start, end in sorted(said)]
 
 
-def fitted(pick, clip):
-    span = [pick["start"], pick["end"]]
-    if "says" in pick and pick["says_for"] == span:
+def times(pick):
+    start, end, without = span(pick)
+    return [start, end, *without]
+
+
+def fitted(pick, clip, sure=False):
+    start, end, without = span(pick)
+    if "says" in pick and pick["says_for"] == times(pick):
         return pick["says"]
-    now, was = heard(clip, *span), heard(clip, *pick["says_for"]) if "says" in pick else []
-    if pick.get("says") and (not was or changed(now, pick["says"]) < changed(was, pick["says"])):
+    now, (since, until, *but) = heard(clip, start, end, without), pick["says_for"] if "says" in pick else (0, 0)
+    was = heard(clip, since, until, but)
+    if pick.get("says") and (not was or not sure and changed(now, pick["says"]) < changed(was, pick["says"])):
         return pick["says"]
-    kept = [w for w in retell(was, pick["says"]) if span[0] <= (w.start + w.end) / 2 <= span[1]] if was else []
+    kept = [w for w in retell(was, pick["says"]) if start <= (w.start + w.end) / 2 <= end and not struck((w.start + w.end) / 2, without)] if was else []
     return " ".join(w.text for w in sorted([*kept, *(w for w in now if w not in was)], key=lambda w: w.start))
 
 

@@ -33,7 +33,8 @@ One target was added by the owner during pass 3: about 90% of words landing clos
 - Somebody who turns right away from the camera is not seen as a face, so for a second or two they can sit at the edge of the crop.
 - Languages written without spaces, such as Japanese, Chinese and Thai, come out as one endless word, so they get no usable captions.
 - The program hears loudness and wording. It does not get a joke. [02_pick](../stages/02_pick/CONTEXT.md) is where somebody who does should look.
-- A moment is one unbroken stretch. A dull sentence in the middle of a good story cannot be taken out.
+- The studio's preview has the recording's own sound and colours. Loudness, bleeps and HDR are only right in the finished video.
+- The studio has been used with recordings of up to a few minutes. How the list of sentences feels after three hours of talk is not known.
 - Whether the moments chosen now do better once they are posted, nobody has measured.
 
 ## What each pass changed
@@ -195,3 +196,52 @@ So letting an agent read is what matters most. The new instructions are ahead by
 | the code was public, but nobody was allowed to use it | it is under the MIT licence | - |
 
 Hearing in stretches was compared on four and a half minutes of read English with a known text. In one piece 7.5% of the words were wrong, in stretches of 45 seconds 6.9%, so the joins cost nothing. The timeline files were read back with the OpenTimelineIO library, and the timecodes agreed with it on 100,000 numbers.
+
+### Pass 13 - the studio together with pass 12
+
+The studio was built before pass 12 and is now on top of it. It was driven in a browser against the real engine and against a quick stand-in for it.
+
+| Off | Now |
+|---|---|
+| `titles: false` in `style.yaml` counted as yes once both were together | it is no, and `yes`, `true` and `on` are yes |
+| a video that missed a check showed as a job that did not work | it shows as made, with what to fix |
+| after two clips changed places, a draft kept its text but played the other clip | a draft belongs to its moment |
+| a video made again could still play as it was before, because the browser had kept it | each version has an address of its own |
+| changes to a moment were lost on the way to another area | they are kept until they are made or undone |
+| two windows wrote over each other's records | they are put together, record by record |
+| a change could write over what an agent had done since, and Clip did not show that an agent was working | it is refused with both versions still there, and Clip follows every job |
+| one run that could not be read made the studio look as if it was not running | that run says why, and the others work |
+
+### Pass 14 - using the studio
+
+| Off | Now |
+|---|---|
+| Clip offered the program's own moments and no way to choose another | everything that was said is there to read, search, play and choose from, and an agent can be asked to choose |
+| a dull sentence in the middle of a good story could not be taken out | it is struck out with a click, or with `without` in `picks.yaml` |
+| to see a new title on a clip of 16 seconds took 53 | it is on the video after about half a second. The captions, their look, the cuts and the crop are too |
+| the crop could only be changed as numbers in a file | it is dragged over the original, or moved with the arrow keys |
+| the app's own buttons were only drawn on the review page | Clip draws them too |
+| a button called "Publish" only made drafts, and the draft had no video to take along | it is called "Make drafts", and the video and the cover are next to the text |
+| Plan and Publish showed everything as a list, a calendar and a board under each other | one of them at a time |
+| your own work stood between invented examples, some under an invented name | the examples go once there is something of your own |
+| a job said "Starting" for minutes, and copying a large file said nothing | both say what they are doing, and how far they are where that can be known |
+| using the keyboard, you lost your place whenever a part of the page was drawn again | it is kept |
+| the window behind the studio filled with errors when a browser stopped loading a video | it only shows real ones |
+
+The preview was held against the finished video at four places of one clip, with a sentence struck out, a new title and a moved crop. The words sat on the same pixels to within one in a hundred, and the picture differed by less than 1%.
+
+### Pass 15 - the program behind the studio
+
+| Off | Now |
+|---|---|
+| swapping two clips made both again, two and a half minutes on a computer without a graphics card | they are moved, and it takes about seven seconds. Three clips, 65 s in all |
+| a new title made the version without words again too, and cut its pieces anew | only the versions that show the title are made, from the pieces that are there. A clip of 16 s takes 28 s instead of 53 |
+| every finished video was measured again after every change | it is measured once, for as long as it stays the same |
+| Plan, Publish and Payment lived in one browser, and clearing its data deleted them | they are in `records.json`. What a browser still holds moves there the first time. A change made while the studio is stopped is saved later |
+| recordings that were dropped in were copied and never removed, and a video could not be deleted | **Clean up** shows what takes up how much, and deletes after saying what goes |
+| nobody could see whether the picks work | views are typed in on Publish, and **Results** says which kind of clip does better, or that it is too early to tell. Agents can read them |
+| nothing opened the studio in a browser before a change went in | 21 tests do, on GitHub too |
+
+Videos from before this pass have no note of what they were made from, so each is made once more the next time its run goes through. The times are from one run on four cores.
+
+Not done: views are typed in, because the apps give them out only to programs they have approved. No limit in `results.js` has been held against real numbers yet.

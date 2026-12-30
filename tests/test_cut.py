@@ -229,3 +229,28 @@ def test_marks_stay_on_and_the_closing_line_ends_the_video():
     events = cut.events(parts, [], [""], FPS, always=[("mark", "@me", "top left")], closing="Full episode on YouTube")
     assert events[0] == (0, 225, [("mark", "@me", "top left")])
     assert events[1] == (225, 300, [("mark", "@me", "top left"), ("title", "Full episode on YouTube", 380)])
+
+
+def test_words_left_out_of_a_moment_are_not_in_its_captions():
+    clips = {"a.mp4": clip(said("one two three. four five six. seven eight nine."))}
+    picks = [pick(1, 4.6, "one two three. seven eight nine.", without=[[2.2, 3.38]])]
+    parts = cut.timeline(picks, [[shot(1)]], clips, FPS)
+    lines = cut.captions(picks, parts, clips, FPS)
+    assert [l["text"] for l in lines] == ["one two three", "seven eight nine"]
+    assert lines[1]["from"] == parts[1]["at"] + round((3.4 - parts[1]["from"]) * FPS) and lines[-1]["to"] <= parts[-1]["at"] + parts[-1]["frames"]
+
+
+@pytest.mark.parametrize("now, before, says, captions", [
+    ([1, 3.9, [2, 2.9]], [1, 3.9], "two three four", "two four"),
+    ([1, 3.9], [1, 3.9, [2, 2.9]], "2 four", "2 three four"),
+    ([1, 5.9, [2, 2.9]], [1, 3.9, [2, 2.9]], "2 four", "2 four five six"),
+    ([1, 3.9, [2, 2.9]], [1, 3.9, [2, 2.9]], "all my own", "all my own"),
+])
+def test_captions_follow_when_words_are_left_out_or_put_back(now, before, says, captions):
+    start, end, *without = now
+    assert cut.fitted({"start": start, "end": end, "without": without, "says": says, "says_for": before}, COUNTED) == captions
+
+
+def test_captions_known_to_be_for_other_times_are_not_taken_for_new_ones():
+    pick = {"start": 1, "end": 3.9, "without": [[2, 2.9]], "says": "two 3, four", "says_for": [1, 3.9]}
+    assert cut.fitted(pick, COUNTED, sure=True) == "two four"

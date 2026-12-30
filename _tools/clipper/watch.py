@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from . import media
+from .progress import counted
 
 HOME = Path.home() / ".clipping-engine" / "models"
 RATE = 16000
@@ -112,9 +113,13 @@ def load(model, device, kind):
                          "It is needed once. Check the connection and the space on the disk, then run this again.")
 
 
-def faster_whisper(audio, prompt, language, *setup):
+def faster_whisper(audio, prompt, language, told, *setup):
     found, info = load(*setup).transcribe(audio, language=language or None, word_timestamps=True, vad_filter=True, initial_prompt=prompt)
-    return [(w.word, w.start, w.end, w.probability) for s in found for w in s.words], info.language
+    words = []
+    for part in found:
+        words += [(w.word, w.start, w.end, w.probability) for w in part.words]
+        told(part.end)
+    return words, info.language
 
 
 def openwhispr():
@@ -156,25 +161,26 @@ def dictated(answer):
     return parts
 
 
-def listen(audio, prompt, language):
+def listen(audio, prompt, language, told=lambda seconds: None):
     if not REFUSED and has_card():
         try:
-            return faster_whisper(audio, prompt, language, "large-v3-turbo", "cuda", "int8")
+            return faster_whisper(audio, prompt, language, told, "large-v3-turbo", "cuda", "int8")
         except (RuntimeError, ValueError) as reason:
             REFUSED.append(reason)
             print(f"  the graphics card cannot be used here, so this takes longer ({reason})")
     if found := openwhispr():
         return dictate(*found, audio, prompt, language)
-    return faster_whisper(audio, prompt, language, "small", "cpu", "int8")
+    return faster_whisper(audio, prompt, language, told, "small", "cpu", "int8")
 
 
 def heard(clip, prompt):
-    words, level, language, at = [], [], "", 0
+    words, level, language, at, told = [], [], "", 0, counted(f"hearing {Path(clip['file']).name}")
     for audio in stretches(media.blocks(clip, STRETCH, RATE)):
-        parts, language = listen(audio, prompt, language if words else "")
+        parts, language = listen(audio, prompt, language if words else "", lambda seconds: told((at + seconds) / clip["duration"]))
         words += whole_words([(text, start + at, end + at, sure) for text, start, end, sure in parts])
         level += levels(audio)
         at += len(audio) / RATE
+        told(at / clip["duration"] + 0.001)
     return words, level, language
 
 

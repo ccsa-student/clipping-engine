@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import cv2
 import numpy as np
 import pytest
@@ -133,3 +135,42 @@ def test_a_logo_may_be_grey_or_a_photo_and_its_name_in_capitals(name, shape, tmp
     cv2.imwrite(str(tmp_path / name), np.full(shape, 200, np.uint8))
     sprite, (left, top, right, bottom) = look.place(PLATFORMS[0], "mark", str(tmp_path / name), "top left")
     assert (right - left) / (bottom - top) == pytest.approx(2, abs=0.05) and sprite.shape[2] == 4
+
+
+INTER = str(Path(__file__).parents[1] / "studio" / "inter" / "Inter.ttf")
+BARLOW = str(look.SHARED / "fonts" / "instagram" / "BarlowCondensed-Regular.ttf")
+
+
+def test_without_a_style_every_app_keeps_its_own_look():
+    assert look.styled() == look.platforms()
+
+
+@pytest.mark.parametrize("name", look.platforms())
+def test_a_font_of_your_own_is_used_for_captions_and_only_there(name):
+    plain, mine = look.platforms()[name], look.styled(font=INTER)[name]
+    assert look.font(mine, "caption").getname()[0] == "Inter"
+    assert look.font(mine, "title").getname() == look.font(plain, "title").getname()
+    assert (look.place(mine, "mark", "@me", "top left")[0] == look.place(plain, "mark", "@me", "top left")[0]).all()
+    assert look.font(look.styled(font=INTER, title=True)[name], "title").getname()[0] == "Inter"
+
+
+def test_a_font_with_weights_is_bold_and_one_without_still_works():
+    p, thin = look.styled(font=INTER)["tiktok"], look.load_font(INTER, 74, ())
+    assert look.font(p, "caption").getlength("captions") > thin.getlength("captions")
+    assert look.place(look.styled(font=BARLOW)["tiktok"], "caption", "Hello", 1000)[0].any()
+
+
+@pytest.mark.parametrize("name", look.platforms())
+@pytest.mark.parametrize("behind, words", [("#ffe14a", "#000000"), ("#123a8c", "#FFFFFF")])
+def test_a_caption_background_is_painted_and_the_words_stay_readable(name, behind, words):
+    p = look.styled(background=behind)[name]
+    sprite = look.draw(p, "caption", "Hello there")
+    h, w = sprite.shape[:2]
+    want = np.array([int(behind[i:i + 2], 16) for i in (5, 3, 1)]) / 255
+    assert np.allclose(sprite[h // 2, 12, :3], want, atol=0.02) and sprite[h // 2, 12, 3] > 0.98
+    assert p["caption"]["color"] == words and p["title"] == look.platforms()[name]["title"]
+
+
+def test_tall_letters_are_not_cut_off():
+    sprite = look.draw(look.styled(font=INTER)["shorts"], "caption", "ÄÅ gjy")
+    assert sprite[0, :, 3].max() < 0.2 and sprite[-1, :, 3].max() < 0.2

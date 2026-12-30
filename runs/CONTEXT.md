@@ -13,4 +13,4 @@ Status is what exists:
 | `05_post/check.md` with `pass` on its first line | they are ready for a person to review and post |
 | `error.txt` | the last run stopped at something unexpected, and this is where. The next run takes it away |
 
-The clips are not copied. Leave them where they are until the run is done with. Nothing in here goes to git. Delete a run's folder once its videos are posted.
+The clips are not copied, except the ones dropped into the studio. Leave them where they are until the run is done with. Nothing in here goes to git. Delete a run's folder once its videos are posted, or use **Clean up** in the studio, which takes the working files and the copies along.

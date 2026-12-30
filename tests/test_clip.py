@@ -40,7 +40,8 @@ def test_a_run_leaves_every_file_a_creator_needs(run):
     assert sorted(p.name for p in (run / "05_post" / "reel").iterdir()) == ["post.md", "shorts-cover.jpg", "tiktok-cover.jpg"]
     assert (run / "05_post" / "check.md").read_text("utf-8").splitlines()[0] == "pass"
     assert "#ad Did you know this actually works?\n\n#Asked" in (run / "05_post" / "reel" / "post.md").read_text("utf-8")
-    assert "__RUN__" not in (run / "05_post" / "review.html").read_text("utf-8")
+    page = (run / "05_post" / "review.html").read_text("utf-8")
+    assert "__RUN__" not in page and "__FACES__" not in page and "const face = " in page and "export " not in page
 
 
 def test_each_editor_gets_the_path_to_the_clips_in_its_own_form(run):
@@ -210,6 +211,45 @@ def test_changing_the_words_on_screen_renders_again(run):
     assert video.stat().st_mtime_ns > before
 
 
+def test_a_caption_style_renders_again_and_going_back_restores_the_apps_own(run, capsys):
+    video, note = run / "04_render" / "reel" / "tiktok.mp4", run / "style.yaml"
+    shutil.copy(clip.ROOT / "studio" / "inter" / "Inter.ttf", clip.FONTS / "Mine.ttf")
+    before = video.stat().st_mtime_ns
+    clip.write(note, {"font": "Mine.ttf", "background": "#ff00ff", "titles": False}, clip.STYLE_NOTE)
+    clip.rendered(run)
+    said = [line.strip() for line in capsys.readouterr().out.splitlines()]
+    assert said[0] == "rendering reel, 1 of 1" and said[-1] == "rendering reel, 1 of 1, 100%"
+    clip.posted(run)
+    assert video.stat().st_mtime_ns > before
+    picture = next(media.frames(media.probe(video), 2, 2.1, 30, 1080))
+    assert ((picture[..., 0] > 200) & (picture[..., 1] < 60) & (picture[..., 2] > 200)).sum() > 5000
+    note.unlink()
+    assert clip.looks(clip.style(run)) == clip.look.platforms()
+    clip.rendered(run)
+
+
+@pytest.mark.parametrize("asked, told", [({"font": "Gone.ttf"}, "Gone.ttf is not in"), ({"background": "pinkish"}, "pinkish is not a colour"), ({"font": "Broken.ttf"}, "Broken.ttf is not a font")])
+def test_a_style_that_cannot_be_used_is_named(asked, told, tmp_path):
+    (clip.FONTS / "Broken.ttf").write_bytes(b"not a font")
+    clip.write(tmp_path / "style.yaml", asked)
+    with pytest.raises(SystemExit, match=told):
+        clip.looks(clip.style(tmp_path))
+
+
+@pytest.mark.parametrize("typed, meant", [("true", True), ("Yes", True), ("false", False), ("no", False), ("", False)])
+def test_the_font_goes_on_titles_only_when_asked(tmp_path, typed, meant):
+    (tmp_path / "style.yaml").write_text(f"font: Mine.ttf\ntitles: {typed}\n", "utf-8")
+    assert clip.style(tmp_path) == {"font": "Mine.ttf", "background": "", "titles": meant}
+
+
+def test_a_new_run_starts_with_the_style_that_was_kept(run, tmp_path):
+    clip.write(clip.STYLE, {"background": "#ffe14a"})
+    made = clip.start([run.parents[1] / "talk"], "reel")
+    clip.STYLE.unlink()
+    assert clip.style(made)["background"] == "#ffe14a"
+    shutil.rmtree(made)
+
+
 @pytest.fixture
 def picks(run):
     note = run / "02_pick" / "picks.yaml"
@@ -265,6 +305,40 @@ def test_words_that_do_not_name_one_place_are_told(line, told, run, picks):
     picks(line)
     with pytest.raises(SystemExit, match=told):
         clip.picked(run)
+
+
+@pytest.mark.parametrize("typed, left_out", [
+    ("[[2.1, 2.9]]", [[2.1, 2.9]]),
+    ("[0:02.1-0:02.9]", [[2.1, 2.9]]),
+    ("[[2.5, 2.9], [2.1, 2.6], [40, 50]]", [[2.1, 2.9]]),
+    ("[[0, 1]]", [[0.4, 1]]),
+    ("[]", []),
+    ("", []),
+])
+def test_parts_can_be_left_out_of_a_moment(typed, left_out, run, picks):
+    picks(f"start: 0.4\n  end: 4.9\n  without: {typed}")
+    p, = clip.picked(run)
+    assert p["without"] == left_out
+    assert ("works" in p["says"]) == (left_out != [[2.1, 2.9]])
+
+
+@pytest.mark.parametrize("typed, told", [("[[0, 12]]", "leaves nothing"), ("[soon]", "soon"), ("[[3, 2]]", "3, 2 is not"), ("5", "5")])
+def test_leaving_out_what_cannot_be_is_said_plainly(typed, told, run, picks):
+    picks(f"start: 0.4\n  end: 4.9\n  without: {typed}")
+    with pytest.raises(SystemExit, match=told):
+        clip.picked(run)
+
+
+def test_the_choice_is_printed_as_long_as_it_will_be(run, picks, capsys):
+    picks("start: 0.4\n  end: 4.9\n  without: [[2.1, 2.9]]")
+    clip.chosen(run)
+    assert "1. 3.7 s" in capsys.readouterr().out
+
+
+def test_a_moment_goes_by_the_same_name_after_its_start_was_moved():
+    before, after = {"clip": "a.mp4", "says_for": [12.0, 16.0]}, {"clip": "a.mp4", "says_for": [10, 16], "id": 12}
+    assert clip.moment("clip-1", [before]) == clip.moment("clip-1", [after]) == "a.mp4 12.0"
+    assert clip.moment("clip-1", [after | {"id": 0}]) == "a.mp4 0.0"
 
 
 def test_the_choice_is_printed_with_its_lengths_and_what_the_brief_asks(run, picks, capsys):
@@ -509,10 +583,14 @@ def test_a_clip_that_was_exported_again_is_listened_to_again(run, tmp_path, monk
 
 @pytest.fixture
 def two(tmp_path, monkeypatch):
+    return pair(tmp_path, monkeypatch)
+
+
+def pair(tmp_path, monkeypatch):
     monkeypatch.setattr(clip, "RUNS", tmp_path / "runs")
     monkeypatch.setattr(clip.watch, "watch", lambda file, names: media.probe(file) | {"words": [], "level": [-20] * 80, "motion": [], "language": "en"})
-    for name in ("a.mp4", "b.mp4"):
-        media.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=4", tmp_path / name)
+    for name, picture in (("a.mp4", "testsrc2"), ("b.mp4", "testsrc")):
+        media.ffmpeg("-f", "lavfi", "-i", f"{picture}=s=640x360:r=30:d=4", tmp_path / name)
     made = clip.start([tmp_path / "a.mp4", tmp_path / "b.mp4"], "clips")
     clip.write(made / "02_pick" / "picks.yaml", {"picks": [{"clip": name, "start": 0, "end": 3} for name in ("a.mp4", "b.mp4")]})
     clip.framed(made)
@@ -526,6 +604,146 @@ def two(tmp_path, monkeypatch):
 
 def lefts(made):
     return [shots[0]["crops"][0][0] for shots in clip.framed(made)]
+
+
+@pytest.fixture(scope="module")
+def finished(tmp_path_factory):
+    home = tmp_path_factory.mktemp("finished")
+    with pytest.MonkeyPatch.context() as patch:
+        made = pair(home, patch)
+        patch.setattr(clip, "PARTS", home / "parts")
+        (made / "brief.md").write_text("---\nplatforms: [tiktok, shorts]\n---\n", "utf-8")
+        clip.rendered(made)
+        clip.posted(made)
+    return home, made.name
+
+
+@pytest.fixture
+def made(finished, tmp_path, monkeypatch):
+    home, name = finished
+    for folder in ("runs", "parts"):
+        shutil.copytree(home / folder, tmp_path / folder)
+        monkeypatch.setattr(clip, folder.upper(), tmp_path / folder)
+    return tmp_path / "runs" / name
+
+
+def noticed(monkeypatch, where, name):
+    real, calls = getattr(where, name), []
+    monkeypatch.setattr(where, name, lambda *asked, **more: calls.append(asked) or real(*asked, **more))
+    return calls
+
+
+def edit(run, change):
+    note = run / "02_pick" / "picks.yaml"
+    picks = clip.read(note, typed=True)["picks"]
+    clip.write(note, {"picks": change(picks)})
+
+
+def seen(run):
+    return {f"{f.parent.name}/{f.stem}": f.read_bytes() for f in (run / "04_render").glob("*/*.mp4")}
+
+
+def titled(title):
+    return lambda picks: [picks[0] | {"title": title}, *picks[1:]]
+
+
+def test_videos_that_change_places_are_moved_and_not_made_again(made, monkeypatch):
+    before, page = seen(made), (made / "05_post" / "review.html").stat().st_mtime_ns
+    work = noticed(monkeypatch, clip.render, "video")
+    edit(made, lambda picks: picks[::-1])
+    clip.rendered(made)
+    after, swap = seen(made), {"clip-1": "clip-2", "clip-2": "clip-1"}
+    assert not work and len(before) == 6 and before["clip-1/tiktok"] != before["clip-2/tiktok"]
+    assert after == {f"{swap[name.split('/')[0]]}/{name.split('/')[1]}": data for name, data in before.items()}
+    assert min(f.stat().st_mtime_ns for f in (made / "04_render").glob("*/*.mp4")) > page
+    assert "b.mp4" in (made / "04_render" / "clip-1" / "cutlist.edl").read_text("utf-8")
+
+
+def test_a_move_that_was_stopped_halfway_ends_up_right_the_next_time(made, monkeypatch):
+    before, real, copies = seen(made), shutil.copyfile, []
+
+    def stops(*asked):
+        copies.append(asked)
+        if len(copies) == 8:
+            raise KeyboardInterrupt
+        return real(*asked)
+    edit(made, lambda picks: picks[::-1])
+    monkeypatch.setattr(clip.shutil, "copyfile", stops)
+    with pytest.raises(KeyboardInterrupt):
+        clip.rendered(made)
+    monkeypatch.setattr(clip.shutil, "copyfile", real)
+    clip.rendered(made)
+    after = seen(made)
+    assert [after[f"clip-1/{app}"] for app in ("clean", "shorts", "tiktok")] == [before[f"clip-2/{app}"] for app in ("clean", "shorts", "tiktok")]
+
+
+def test_the_same_moment_twice_is_made_once(made, monkeypatch):
+    work = noticed(monkeypatch, clip.render, "video")
+    edit(made, lambda picks: [picks[0], picks[0]])
+    clip.rendered(made)
+    after = seen(made)
+    assert not work and after["clip-1/tiktok"] == after["clip-2/tiktok"]
+
+
+def test_new_words_leave_the_version_without_words_alone(made, monkeypatch, capsys):
+    before = seen(made)
+    work, cuts = noticed(monkeypatch, clip.render, "video"), noticed(monkeypatch, clip.render, "part")
+    edit(made, titled("New words"))
+    capsys.readouterr()
+    clip.rendered(made)
+    after = seen(made)
+    assert [sorted(asked[3]) for asked in work] == [["shorts", "tiktok"]] and not cuts
+    assert sorted(name for name in after if after[name] != before[name]) == ["clip-1/shorts", "clip-1/tiktok"]
+    assert capsys.readouterr().out.splitlines()[0].strip() == "rendering clip-1, 1 of 1"
+
+
+def test_a_moment_that_moves_up_and_gets_a_title_keeps_its_cut_pieces(made, monkeypatch):
+    cuts = noticed(monkeypatch, clip.render, "part")
+    edit(made, lambda picks: titled("Now first")(picks[1:]))
+    clip.rendered(made)
+    assert not cuts and sorted(f.name for f in (made / "04_render").iterdir()) == ["clip-1"]
+
+
+def test_an_app_the_brief_no_longer_asks_for_goes_and_the_others_stay(made, monkeypatch):
+    work = noticed(monkeypatch, clip.render, "video")
+    (made / "brief.md").write_text("---\nplatforms: [tiktok]\n---\n", "utf-8")
+    clip.rendered(made)
+    assert not work and sorted(seen(made)) == ["clip-1/clean", "clip-1/tiktok", "clip-2/clean", "clip-2/tiktok"]
+
+
+def test_working_files_that_nothing_needs_any_more_go(made):
+    cache = clip.PARTS / made.name
+    (cache / "clip-1").mkdir()
+    (cache / "clip-1" / "old.mp4").write_bytes(b"from before")
+    before = set(cache.glob("*.mp4"))
+    edit(made, lambda picks: [picks[0] | {"end": 2}, *picks[1:]])
+    clip.rendered(made)
+    after = set(cache.glob("*.mp4"))
+    assert not (cache / "clip-1").exists() and len(before) == len(after) == 2 and len(before & after) == 1
+
+
+def test_a_finished_video_is_measured_once_wherever_it_goes(made, monkeypatch):
+    def report():
+        return sorted((made / "05_post" / "check.md").read_text("utf-8").splitlines())
+    before = report()
+    measured, looked = noticed(monkeypatch, clip.proof, "measured"), noticed(monkeypatch, clip.cover, "sharpest")
+    clip.posted(made)
+    edit(made, lambda picks: picks[::-1])
+    clip.rendered(made)
+    clip.posted(made)
+    assert not measured and not looked and report() == before
+    edit(made, titled("New words"))
+    clip.rendered(made)
+    clip.posted(made)
+    assert len(measured) == 2 and not looked
+
+
+def test_a_broken_note_about_what_was_made_only_costs_time(made, monkeypatch):
+    for note in (clip.PARTS / made.name).glob("*.json"):
+        note.write_text("{", "utf-8")
+    work = noticed(monkeypatch, clip.render, "video")
+    clip.rendered(made)
+    assert len(work) == 2 and clip.posted(made) is not None
 
 
 def test_a_clip_that_was_exported_again_is_framed_again_and_the_others_keep_their_crops(two, tmp_path):

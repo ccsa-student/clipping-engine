@@ -12,15 +12,18 @@ def clock(seconds):
     return f"{int(seconds) // 60}:{int(seconds) % 60:02}"
 
 
-def technical(path, p, brief):
+def measured(path):
     clip = media.probe(path)
-    loud, peak = media.loudness(media.sound(clip, 0, clip["duration"]))
-    picture, sound = media.lengths(path)
+    return [clip["width"], clip["height"], clip["duration"], *media.loudness(media.sound(clip, 0, clip["duration"])), *media.lengths(path)]
+
+
+def technical(name, p, brief, found):
+    wide, tall, lasts, loud, peak, picture, sound = found
     least, most = brief["seconds"] or (1, p["limits"]["seconds"])
-    most, name, size = min(most, p["limits"]["seconds"]), path.name, (clip["width"], clip["height"])
-    return [(size == (W, H), f"{name} is {size[0]}x{size[1]}"),
+    most = min(most, p["limits"]["seconds"])
+    return [((wide, tall) == (W, H), f"{name} is {wide}x{tall}"),
             (abs(picture - sound) < 0.1, f"{name} has {picture:.1f} s of picture and {sound:.1f} s of sound"),
-            (least <= clip["duration"] <= most, f"{name} is {clip['duration']:.1f} s, at least {least:g} and at most {most:g}"),
+            (least <= lasts <= most, f"{name} is {lasts:.1f} s, at least {least:g} and at most {most:g}"),
             (loud < -60 or abs(loud - TARGET) <= 1, f"{name} plays at {loud} LUFS, {TARGET} wanted"),
             (peak <= -0.9, f"{name} peaks at {peak} dBTP, under -1 wanted")]
 
@@ -44,8 +47,8 @@ def covering(p, events, seen, fps):
     return [(True, f"{p['name']} text keeps clear of faces")]
 
 
-def missing(p, text):
-    font = look.font(p, "caption")
+def missing(p, text, kind="caption"):
+    font = look.font(p, kind)
     blank = bytes(font.getmask("\U0010ffff"))
     return "".join(sorted(c for c in set(text) if not c.isspace() and bytes(font.getmask(c)) == blank))
 
@@ -67,7 +70,7 @@ def soft(parts):
 
 def unsaid(name, picks, clips):
     return [f"{name}: somebody talks in {p['clip']} at {clock(p['start'])}, and there are no captions." for p in picks
-            if cut.heard(clips[p["clip"]], p["start"], p["end"]) and not p["says"].strip()]
+            if cut.heard(clips[p["clip"]], *cut.span(p)) and not p["says"].strip()]
 
 
 def bleeped(name, rude, parts, fps):
