@@ -229,3 +229,19 @@ The studio was built before pass 12 and is now on top of it. It was driven in a 
 | the window behind the studio filled with errors when a browser stopped loading a video | it only shows real ones |
 
 The preview was held against the finished video at four places of one clip, with a sentence struck out, a new title and a moved crop. The words sat on the same pixels to within one in a hundred, and the picture differed by less than 1%.
+
+### Pass 15 - the program behind the studio
+
+| Off | Now |
+|---|---|
+| swapping two clips made both again, two and a half minutes on a computer without a graphics card | they are moved, and it takes about seven seconds. Three clips, 65 s in all |
+| a new title made the version without words again too, and cut its pieces anew | only the versions that show the title are made, from the pieces that are there. A clip of 16 s takes 28 s instead of 53 |
+| every finished video was measured again after every change | it is measured once, for as long as it stays the same |
+| Plan, Publish and Payment lived in one browser, and clearing its data deleted them | they are in `records.json`. What a browser still holds moves there the first time. A change made while the studio is stopped is saved later |
+| recordings that were dropped in were copied and never removed, and a video could not be deleted | **Clean up** shows what takes up how much, and deletes after saying what goes |
+| nobody could see whether the picks work | views are typed in on Publish, and **Results** says which kind of clip does better, or that it is too early to tell. Agents can read them |
+| nothing opened the studio in a browser before a change went in | 21 tests do, on GitHub too |
+
+Videos from before this pass have no note of what they were made from, so each is made once more the next time its run goes through. The times are from one run on four cores.
+
+Not done: views are typed in, because the apps give them out only to programs they have approved. No limit in `results.js` has been held against real numbers yet.

@@ -14,7 +14,7 @@ Clips go in. Vertical videos for TikTok, Instagram Reels and YouTube Shorts come
 | `studio/` | the browser app: `studio.cmd` opens it, `_tools/studio.py` serves it, [studio.md](_meta/studio.md) says what is connected |
 | `setup/` | installing, and the questions that fill in the brand file |
 | `_meta/` | the plan this was built against, and what each pass changed |
-| `tests/` | tests for `_tools/` |
+| `tests/` | tests for `_tools/` and `studio/` |
 
 ## Route by what just happened
 
