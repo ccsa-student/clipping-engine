@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { carry, changed, follow, iso, likely, missing, next, note, problems, restore, same, stuck, worries } from "../studio/records.js"
+import { carry, changed, follow, iso, likely, merge, missing, next, note, problems, restore, same, shownIn, stuck, worries } from "../studio/records.js"
 
 const today = "2026-12-30", at = Date.parse("2026-12-30T12:00")
 const video = more => ({ title: "Amp", status: "Idea", hook: "", thumb: "", date: "", ...more })
@@ -89,4 +89,59 @@ test("what was saved before the new screens is carried over", () => {
   assert.deepEqual(got.companies.map(c => c.name), ["Harrow Flux", "New Co"])
   assert.equal(["ideas", "idea", "pieces", "piece", "scripts"].some(k => k in got), false)
   assert.deepEqual(carry(got, sample, at), got)
+})
+
+const records = more => ({ videos: [], posts: [], deals: [], companies: [], campaigns: [], ...structuredClone(more) })
+const titles = state => state.videos.map(v => v.title)
+test("two windows keep what each of them added", () => {
+  const was = records({ videos: [{ id: "a", title: "Old" }] })
+  const mine = records({ videos: [{ id: "m", title: "Mine" }, ...was.videos] }), theirs = records({ videos: [{ id: "t", title: "Theirs" }, ...was.videos] })
+  assert.deepEqual(titles(merge(mine, was, theirs)), ["Theirs", "Mine", "Old"])
+})
+test("two windows can change different parts of one record", () => {
+  const was = records({ posts: [{ id: "a", text: "Old", date: "", summary: "x" }] }), mine = structuredClone(was), theirs = structuredClone(was), list = mine.posts, open = list[0]
+  open.text = "Mine"; theirs.posts[0].date = "2027-01-01"; delete theirs.posts[0].summary
+  merge(mine, was, theirs)
+  assert.equal(mine.posts[0], open)
+  assert.equal(mine.posts, list)
+  assert.deepEqual(open, { id: "a", text: "Mine", date: "2027-01-01" })
+})
+test("where both changed the same part, the one being saved stays", () => {
+  const was = records({ posts: [{ id: "a", text: "Old" }] }), mine = structuredClone(was), theirs = structuredClone(was)
+  mine.posts[0].text = "Mine"; theirs.posts[0].text = "Theirs"
+  assert.equal(merge(mine, was, theirs).posts[0].text, "Mine")
+})
+test("what one window deleted stays deleted, unless the other was working on it", () => {
+  const was = records({ videos: [{ id: "a", title: "A" }, { id: "b", title: "B" }, { id: "c", title: "C" }] }), mine = structuredClone(was), theirs = structuredClone(was)
+  mine.videos.splice(0, 1); mine.videos[1].title = "C, better"; theirs.videos.splice(1, 2)
+  assert.deepEqual(titles(merge(mine, was, theirs)), ["C, better"])
+})
+test("the order of a record's fields does not count as a change", () => {
+  const was = records({ posts: [{ id: "a", text: "Old", date: "" }] }), mine = records({ posts: [{ date: "", id: "a", text: "Old" }] })
+  assert.deepEqual(merge(mine, was, records()).posts, [])
+})
+test("a company is known by its name", () => {
+  const was = records({ companies: [{ name: "Acme", people: [] }] }), mine = structuredClone(was), theirs = structuredClone(was)
+  theirs.companies[0].people.push({ name: "Ana" })
+  assert.deepEqual(merge(mine, was, theirs).companies, [{ name: "Acme", people: [{ name: "Ana" }] }])
+})
+
+const film = (name, moment, text) => ({ name, moment, posts: [{ file: "tiktok", text }] })
+test("a draft stays with its moment when the clips change places", () => {
+  const run = { videos: [film("clip-1", "a.mp4 46", "Hooks"), film("clip-2", "a.mp4 13", "A camera")] }
+  assert.equal(shownIn({ kind: "tiktok", moment: "a.mp4 13", text: "Rewritten" }, run).name, "clip-2")
+  assert.equal(shownIn({ kind: "tiktok", moment: "a.mp4 99", text: "Hooks" }, run), undefined)
+  assert.equal(shownIn({ kind: "tiktok", moment: "a.mp4 13" }, undefined), undefined)
+})
+test("a draft from before that is told by its text, and otherwise shows no video at all", () => {
+  const kept = carry({ posts: [{ id: "1", kind: "tiktok", clip: "talk/clip-1", text: "A camera" }, { id: "2", kind: "tiktok", clip: "talk/clip-1", text: "Rewritten" }, { id: "3", kind: "tiktok", clip: "talk/reel", text: "x" }, { id: "4", kind: "work", text: "y" }] }, records())
+  const run = { videos: [film("clip-1", "a.mp4 46", "Hooks"), film("clip-2", "a.mp4 13", "A camera")] }
+  assert.deepEqual(kept.posts.map(p => [p.run, p.moment, "clip" in p]), [["talk", "", false], ["talk", "", false], ["talk", "all", false], [undefined, undefined, false]])
+  assert.deepEqual(kept.posts.slice(0, 2).map(p => shownIn(p, run)?.name), ["clip-2", undefined])
+})
+test("bringing back a version leaves the draft on its own video", () => {
+  const p = { kind: "tiktok", title: "", text: "New", status: "Draft", run: "talk", moment: "a.mp4 13", versions: [{ at, was: { kind: "tiktok", title: "", text: "Old", clip: "talk/clip-1" } }] }
+  assert.deepEqual(changed(p.versions[0].was, p), ["text"])
+  restore(p, p.versions[0], at)
+  assert.deepEqual([p.text, p.run, p.moment, "clip" in p], ["Old", "talk", "a.mp4 13", false])
 })

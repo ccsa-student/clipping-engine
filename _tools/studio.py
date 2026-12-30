@@ -76,9 +76,12 @@ def inside(folder, *parts):
     return path
 
 
+def rendered(run, name):
+    return max((f.stat().st_mtime_ns for f in (run / "04_render" / name).glob("*.mp4")), default=0)
+
+
 def whole(run, name):
-    made = [f.stat().st_mtime_ns for f in (run / "04_render" / name).glob("*.mp4")]
-    return bool(made) and max(made) <= (run / "05_post" / "review.html").stat().st_mtime_ns
+    return 0 < rendered(run, name) <= (run / "05_post" / "review.html").stat().st_mtime_ns
 
 
 def stamp(run):
@@ -95,7 +98,7 @@ def told(run):
     about, found = clip.read(run / "run.yaml"), re.search(r"^const run = (.*)$", page.read_text("utf-8"), re.M) if page.exists() else None
     shown = json.loads(found[1]) if found else {"videos": [], "by_hand": []}
     moments = clip.read(picks, typed=True) if picks.exists() else {}
-    videos = [v | {"moment": clip.moment(v["name"], v.get("picks")), "whole": whole(run, v["name"])} for v in shown["videos"]]
+    videos = [v | {"moment": clip.moment(v["name"], v.get("picks")), "whole": whole(run, v["name"]), "made": rendered(run, v["name"]) // 10 ** 6} for v in shown["videos"]]
     return blank(run) | {"shape": about["shape"], "clips": [Path(c).name for c in about["clips"]], "videos": videos, "by_hand": shown["by_hand"],
                          "check": check.read_text("utf-8").splitlines()[0] if check.exists() else "",
                          "picks": moments.get("picks") or [], "runners_up": moments.get("runners_up") or [], "style": clip.style(run), "stamp": stamp(run)}

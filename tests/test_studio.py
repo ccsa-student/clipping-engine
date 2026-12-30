@@ -187,6 +187,12 @@ def later(file):
     os.utime(file, ns=(file.stat().st_atime_ns, file.stat().st_mtime_ns + 10 ** 10))
 
 
+def test_a_video_made_again_is_told_from_the_one_before(ask, tmp_path):
+    before = ask("GET", "/api/runs")[1][0]["videos"][0]["made"]
+    later(tmp_path / "runs" / "talk" / "04_render" / "reel" / "tiktok.mp4")
+    assert ask("GET", "/api/runs")[1][0]["videos"][0]["made"] > before > 0
+
+
 def test_a_video_says_which_moment_it_shows_and_whether_it_is_whole(ask, tmp_path):
     talk = tmp_path / "runs" / "talk"
     page = {"videos": [{"name": f"clip-{i}", "picks": [{"clip": "a.mp4", "says_for": [start, 9]}]} for i, start in ((1, 4.5), (2, 1), (3, 7))], "by_hand": []}

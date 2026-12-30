@@ -46,9 +46,10 @@ export const stuck = (video, now = Date.now()) => {
   return ["Idea", "Published"].includes(video.status) || days < 21 ? 0 : days
 }
 
-const KEPT = ["versions", "sent", "edited", "moved", "status", "archived"]
+const KEPT = ["versions", "sent", "edited", "moved", "status", "archived", "run", "moment", "clip"]
+const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const copyOf = item => structuredClone(Object.fromEntries(Object.entries(item).filter(([k]) => !KEPT.includes(k))))
-export const changed = (was, item) => [...new Set([...Object.keys(was), ...Object.keys(copyOf(item))])].filter(k => JSON.stringify(was[k]) !== JSON.stringify(item[k]))
+export const changed = (was, item) => [...new Set([...Object.keys(was), ...Object.keys(copyOf(item))])].filter(k => !KEPT.includes(k) && !alike(was[k], item[k]))
 export function note(item, now = Date.now(), always) {
   if (always || now - (item.edited ?? 0) > 6e5) item.versions = [...item.versions ?? [], { at: item.edited ?? now, was: copyOf(item) }].slice(-20)
   item.edited = now
@@ -69,6 +70,36 @@ export function worries(deal, today = iso(Date.now())) {
 
 export const same = (list, name) => list.find(x => x.toLowerCase() === name.trim().toLowerCase()) ?? name.trim()
 
+export const shownIn = (post, run) => run?.videos.find(v => {
+  const own = v.posts.find(p => p.file === post.kind)
+  return own && (post.moment ? v.moment === post.moment : own.text === post.text)
+})
+
+const LISTS = ["videos", "posts", "deals", "companies", "campaigns"]
+const keyOf = item => item.id ?? item.name
+export const records = state => LISTS.map(list => state[list])
+
+const fields = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])]
+const untouched = (item, was) => !!was && fields(item, was).every(k => alike(item[k], was[k]))
+
+function blend(mine, was, theirs) {
+  for (const k of fields(mine, theirs)) if (alike(mine[k], was[k])) k in theirs ? mine[k] = theirs[k] : delete mine[k]
+  return mine
+}
+
+export function merge(mine, was, theirs) {
+  for (const list of LISTS) {
+    const [own, before, other] = [mine, was, theirs].map(s => new Map((s[list] ?? []).map(x => [keyOf(x), x]))), order = [...own.keys()]
+    const all = [...other].filter(([k, x]) => own.has(k) || !untouched(x, before.get(k))).map(([k, x]) => own.has(k) ? blend(own.get(k), before.get(k) ?? {}, x) : x)
+    for (const [k, x] of [...own].filter(([k, x]) => !other.has(k) && !untouched(x, before.get(k))).reverse()) {
+      const later = order.slice(order.indexOf(k) + 1), at = all.findIndex(y => later.includes(keyOf(y)))
+      all.splice(at < 0 ? all.length : at, 0, x)
+    }
+    ;(mine[list] ??= []).splice(0, Infinity, ...all)
+  }
+  return mine
+}
+
 export function carry(state, sample, now = Date.now()) {
   const { ideas, idea, pieces, piece, scripts, ...kept } = state, known = (list, id) => list.find(x => x.id === id)
   if (ideas) {
@@ -78,6 +109,7 @@ export function carry(state, sample, now = Date.now()) {
       return { ...v, status: !v.rows ? "Idea" : filming(v) || !v.rows.some(r => r.show.trim()) ? "Scripted" : "Filmed" }
     })
   }
+  if (kept.posts) kept.posts = kept.posts.map(({ clip, ...p }) => clip ? { ...p, run: clip.split("/")[0], moment: clip.endsWith("/reel") ? "all" : "" } : p)
   if (pieces) kept.posts = pieces.map(({ name, state, day, ...p }) => ({ edited: now, ...known(sample.posts, p.id), ...p, kind: p.id, status: state === "ready" ? "Ready" : "Draft", date: day === null ? "" : iso(now + day * DAY) }))
   if (kept.deals?.some(d => d.who)) {
     kept.companies = structuredClone(sample.companies)

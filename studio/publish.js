@@ -1,5 +1,5 @@
-import { button, copy, day, field, h, head, keep, notice, put, sampleNote, select, sheet, state } from "./kit.js"
-import { FLOW, KINDS, changed, follow, longest, note, parts, titled } from "./records.js"
+import { ask, button, copy, day, field, h, head, keep, notice, put, sampleNote, select, sheet, state } from "./kit.js"
+import { FLOW, KINDS, changed, follow, longest, note, parts, shownIn, titled } from "./records.js"
 import { back, bar, board, calendar, found, history, look, moveTo, named, pickDay, pill, shelf, stages, table, when } from "./views.js"
 
 const film = post => state.videos.find(v => v.id === post.video)
@@ -24,8 +24,8 @@ export function newPosts(video = "") {
 }
 
 export function fromClip(run, name, video, app) {
-  const clip = `${run.name}/${video.name}`, kept = kind => state.posts.find(p => p.clip === clip && p.kind === kind)
-  const made = video.posts.filter(p => !kept(p.file)).map(p => fresh({ kind: p.file, clip, from: name, title: p.title ?? "", text: p.text ?? "" }))
+  const kept = kind => state.posts.find(p => p.run === run.name && p.kind === kind && shownIn(p, run) === video)
+  const made = video.posts.filter(p => !kept(p.file)).map(p => fresh({ kind: p.file, run: run.name, moment: video.moment, from: name, title: p.title ?? "", text: p.text ?? "" }))
   state.posts.unshift(...made); keep()
   location.hash = href(kept(video.posts[app].file))
   notice(made.length ? `${made.length} ${made.length === 1 ? "draft" : "drafts"} made` : "Already in Publish")
@@ -66,7 +66,7 @@ function record(page, post) {
   const part = i => v => { const all = parts(post); all[i] = v; post.text = all.join("\n---\n") }
   const count = () => { const most = longest(post.kind); main.querySelectorAll("[data-count]").forEach(e => { const n = e.previousElementSibling.innerText.trim().length; e.textContent = `${n} of ${most}`; e.className = n > most ? "num over" : "num soft" }) }
   const title = label => write(post.title, v => post.title = v, { className: "subject", ariaLabel: label, data: { hint: label } }), text = () => write(post.text, v => post.text = v, { ariaLabel: "Text", data: { hint: "Write the text" } }), counted = () => h("span", { data: { count: 1 } })
-  const clip = () => h("article", { className: "clip" }, post.clip && h("video", { className: "phone", controls: true, playsInline: true, src: `/run/${post.clip.split("/").map(encodeURIComponent).join("/04_render/")}/${post.kind}.mp4` }), h("div", {}, titled(post.kind) && title("Title"), text(), counted()))
+  const screen = h("div", { className: "screen" }), clip = () => h("article", { className: "clip" }, post.run && screen, h("div", {}, titled(post.kind) && title("Title"), text(), counted()))
   const looks = {
     news: () => h("article", { className: "mail" }, h("p", { className: "soft" }, "From Second Bench"), title("Subject"), text()),
     thread: () => h("article", { className: "thread" }, parts(post).map((t, i) => h("div", {}, h("i"), h("div", {}, h("b", {}, "Second Bench"), write(t, part(i), { ariaLabel: `Post ${i + 1}` }), counted()))), button("Add a post", () => change(() => post.text += "\n---\n"))),
@@ -78,7 +78,7 @@ function record(page, post) {
   }
 
   function draw() {
-    const family = state.posts.filter(p => !p.archived && (post.clip ? p.clip === post.clip : post.video && p.video === post.video))
+    const family = state.posts.filter(p => !p.archived && (post.run ? p.run === post.run && p.moment === post.moment : post.video && p.video === post.video))
     others.hidden = family.length < 2
     put(others, family.map(p => h("a", { href: href(p), ariaCurrent: p === post ? "page" : null }, KINDS[p.kind])))
     put(main, h("div", { className: "between deskbar" }, h("h2", {}, KINDS[post.kind]), button("Copy text", () => copy([post.title, post.text.replaceAll("\n---\n", "\n\n")].filter(Boolean).join("\n\n"), KINDS[post.kind]))), looks[post.kind]())
@@ -95,6 +95,22 @@ function record(page, post) {
       h("p", { className: "soft" }, "Nothing is sent from here. Copy it over, then move it to Published."), history(post, draw), shelf(state.posts, post, "#/publish", draw))
   }
 
+  async function play() {
+    const say = (text, ...more) => put(screen, h("div", { className: "phone gone" }, h("p", {}, text), ...more))
+    say("Looking for its video")
+    const runs = await ask("/api/runs").catch(e => say(e.message))
+    if (!runs) return
+    const run = runs.find(r => r.name === post.run), video = shownIn(post, run), there = run?.videos.filter(v => v.posts.some(p => p.file === post.kind)) ?? []
+    if (video && !post.moment) { post.moment = video.moment; keep() }
+    if (!run) return say("Its video is not in the runs folder any more.")
+    if (run.broken) return say(`Its video cannot be shown. ${run.broken}`)
+    if (!video && !post.moment && there.length) return say("Which clip does this text belong to?", select([["", "Choose"], ...there.map(v => [v.moment, v.posts.find(p => p.file === post.kind).text.slice(0, 40) || v.name])], "", v => { post.moment = v; keep(); draw(); play() }, { ariaLabel: "Clip" }))
+    if (!video) return say("The moment this was written for is not in the video any more.")
+    if (!video.whole) return say("Its video is being made, or was not finished. See Clip.")
+    put(screen, h("video", { className: "phone", controls: true, playsInline: true, src: `/run/${[run.name, "04_render", video.name, `${post.kind}.mp4`].map(encodeURIComponent).join("/")}?${video.made}` }))
+  }
+
   put(page, h("div", { className: "between" }, back("publish", "All posts"), others), h("div", { className: "record" }, main, side))
   draw()
+  if (post.run) play()
 }

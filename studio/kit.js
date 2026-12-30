@@ -1,9 +1,29 @@
-import { carry } from "./records.js"
+import { carry, merge, records } from "./records.js"
 import { sample } from "./sample.js"
 
 const KEY = "studio-1"
-export const state = { ...structuredClone(sample), ...carry(JSON.parse(localStorage.getItem(KEY) ?? "{}"), sample) }
-export const keep = () => localStorage.setItem(KEY, JSON.stringify(state))
+const read = raw => ({ ...structuredClone(sample), ...carry(JSON.parse(raw ?? "{}"), sample) })
+let seen = localStorage.getItem(KEY)
+export const state = read(seen)
+let was = JSON.stringify(state)
+
+function pull() {
+  const raw = localStorage.getItem(KEY)
+  if (raw === null || raw === seen) return false
+  const before = JSON.stringify(records(state)), theirs = read(raw)
+  merge(state, JSON.parse(was), structuredClone(theirs))
+  seen = raw
+  was = JSON.stringify(theirs)
+  return JSON.stringify(records(state)) !== before
+}
+export function keep() {
+  pull()
+  was = JSON.stringify(state)
+  if (was === seen) return
+  seen = was
+  localStorage.setItem(KEY, seen)
+}
+export const elsewhere = redraw => addEventListener("storage", e => { if (e.key === KEY && pull()) redraw() })
 
 export function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag)

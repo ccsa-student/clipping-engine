@@ -29,6 +29,17 @@ Videos, posts, deals and companies are linked, so a sponsor shows on its video a
 
 The chances and the days before something counts as quiet or stuck are guesses. Change them at the top of `studio/records.js`.
 
+## When two things change at once
+
+| If | Then |
+|---|---|
+| you change a moment on Clip and leave before making it again | the change is kept in this browser, per video, until you make it or press "Undo my changes" |
+| an agent or another window changes a video | Clip notices within about four seconds. If you had changes of your own you choose which ones stay, and nothing is written over |
+| two windows are open on Plan, Publish or Payment | each shows what the other did. If both changed the same field, the one saved last stays |
+| clips change places | a draft on Publish belongs to its moment, not to "clip 1", so it keeps its video. If the moment was taken out, it says so |
+| a job stops halfway | its videos are not shown next to the old texts. "Finish it" goes on |
+| a file in `runs/` cannot be read | that one video says why. The others work |
+
 ## Tests
 
-`tests/test_studio.py` covers the server, `tests/test_agent.py` the MCP tools, and `node --test tests/records.test.mjs` the rules for records.
+`tests/test_studio.py` covers the server, `tests/test_agent.py` the MCP tools, and `node --test tests/*.test.mjs` the rules for records and for changes that are not made yet. What the pages do in a browser has no test in here.

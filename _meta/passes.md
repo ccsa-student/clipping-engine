@@ -195,3 +195,18 @@ So letting an agent read is what matters most. The new instructions are ahead by
 | the code was public, but nobody was allowed to use it | it is under the MIT licence | - |
 
 Hearing in stretches was compared on four and a half minutes of read English with a known text. In one piece 7.5% of the words were wrong, in stretches of 45 seconds 6.9%, so the joins cost nothing. The timeline files were read back with the OpenTimelineIO library, and the timecodes agreed with it on 100,000 numbers.
+
+### Pass 13 - the studio together with pass 12
+
+The studio was built before pass 12 and is now on top of it. It was driven in a browser against the real engine and against a quick stand-in for it.
+
+| Off | Now |
+|---|---|
+| `titles: false` in `style.yaml` counted as yes once both were together | it is no, and `yes`, `true` and `on` are yes |
+| a video that missed a check showed as a job that did not work | it shows as made, with what to fix |
+| after two clips changed places, a draft kept its text but played the other clip | a draft belongs to its moment |
+| a video made again could still play as it was before, because the browser had kept it | each version has an address of its own |
+| changes to a moment were lost on the way to another area | they are kept until they are made or undone |
+| two windows wrote over each other's records | they are put together, record by record |
+| a change could write over what an agent had done since, and Clip did not show that an agent was working | it is refused with both versions still there, and Clip follows every job |
+| one run that could not be read made the studio look as if it was not running | that run says why, and the others work |

@@ -97,7 +97,7 @@ summary { cursor: pointer; list-style: none } summary::-webkit-details-marker { 
 .runs button { display: flex; gap: 12px; align-items: center; flex: 0 0 auto; min-width: 190px; padding: 8px 20px 8px 8px; border-radius: 14px; text-align: left; font-weight: 400; color: var(--soft); background: #ffffff80 } .runs button:hover { background: #fff }
 .runs button[aria-pressed=true] { background: #fff; box-shadow: 0 0 0 1.500px var(--accent) }
 .runs img, .runs .noimg { width: 40px; height: 54px; object-fit: cover; background: var(--fill-2); display: block; border-radius: 8px } .runs b { display: block; font-weight: 500; color: var(--ink) }
-.phone { aspect-ratio: 9 / 16; background: #000; width: 100%; display: block; border-radius: 16px }
+.phone { aspect-ratio: 9 / 16; background: #000; width: 100%; display: block; border-radius: 16px } .phone.gone { display: grid; place-content: center; gap: 12px; padding: 20px; background: var(--fill); color: var(--soft); text-align: center }
 .result { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px }
 .between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap }
 .result h2 { font-size: 22px; letter-spacing: -.02em }
